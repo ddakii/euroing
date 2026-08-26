@@ -1,0 +1,755 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  EMPLOYEE
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  ON_LEAVE
+  TERMINATED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+  HOLIDAY
+  SICK
+  VACATION
+}
+
+enum TimeOffType {
+  VACATION
+  PERSONAL
+  SICK
+  UNPAID
+  OTHER
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum GeneralRequestType {
+  EQUIPMENT
+  INVENTORY
+  SCHEDULE
+  TIME_OFF
+  PAYMENT_QUESTION
+  MAINTENANCE
+  OTHER
+}
+
+enum GeneralRequestStatus {
+  OPEN
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum Priority {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum PaymentStatus {
+  DRAFT
+  PENDING
+  PAID
+  CANCELLED
+}
+
+enum InventoryStatus {
+  ACTIVE
+  INACTIVE
+  DISCONTINUED
+}
+
+enum InventoryTxnType {
+  STOCK_IN
+  STOCK_OUT
+  TRANSFER
+  ASSIGN
+  RETURN
+  ADJUSTMENT
+}
+
+enum VehicleStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+  SOLD
+}
+
+enum ComplianceType {
+  REGISTRATION
+  INSURANCE
+  INSPECTION
+  ROAD_TAX
+  OTHER
+}
+
+enum AnnouncementAudience {
+  EVERYONE
+  DEPARTMENT
+  EMPLOYEES
+}
+
+enum NotificationType {
+  REQUEST_UPDATE
+  VACATION_APPROVAL
+  PAYMENT_ADDED
+  NEW_MESSAGE
+  ANNOUNCEMENT
+  INVENTORY_LOW_STOCK
+  VEHICLE_REGISTRATION
+  VEHICLE_INSURANCE
+  VEHICLE_INSPECTION
+  MAINTENANCE_REMINDER
+}
+
+enum DocumentOwnerType {
+  EMPLOYEE
+  VEHICLE
+  COMPANY
+  REQUEST
+  MAINTENANCE
+}
+
+enum EquipmentCondition {
+  NEW
+  GOOD
+  FAIR
+  POOR
+  DAMAGED
+}
+
+model Company {
+  id                    String   @id @default(uuid())
+  name                  String
+  slug                  String   @unique
+  logoUrl               String?
+  address               String?
+  phone                 String?
+  email                 String?
+  timezone              String   @default("Europe/Tirane")
+  currency              String   @default("EUR")
+  dateFormat            String   @default("dd.MM.yyyy")
+  vacationAllowanceDays Int      @default(20)
+  vehicleWarningDays    Int[]    @default([30, 14, 7, 1])
+  inventoryAlertEnabled Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  users                 User[]
+  departments           Department[]
+  employees             Employee[]
+  payments              Payment[]
+  attendance            Attendance[]
+  timeOffRequests       TimeOffRequest[]
+  timeOffBalances       TimeOffBalance[]
+  requests              GeneralRequest[]
+  conversations         Conversation[]
+  announcements         Announcement[]
+  notifications         Notification[]
+  inventoryItems        InventoryItem[]
+  inventoryTransactions InventoryTransaction[]
+  equipmentAssignments  EquipmentAssignment[]
+  vehicles              Vehicle[]
+  vehicleDocuments      VehicleDocument[]
+  vehicleMaintenances   VehicleMaintenance[]
+  vehicleAssignments    VehicleAssignment[]
+  documents             Document[]
+  auditLogs             AuditLog[]
+  jobRuns               JobRun[]
+}
+
+model User {
+  id            String    @id @default(uuid())
+  companyId     String
+  email         String
+  passwordHash  String
+  role          Role
+  isActive      Boolean   @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee             Employee?
+  sessions             Session[]
+  passwordResets       PasswordResetToken[]
+  notifications        Notification[]
+  sentMessages         Message[]             @relation("MessageSender")
+  auditLogs            AuditLog[]
+  createdAnnouncements Announcement[]        @relation("AnnouncementAuthor")
+  requestEvents        RequestEvent[]
+
+  @@unique([companyId, email])
+  @@index([email])
+  @@index([companyId, role])
+  @@index([isActive])
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Department {
+  id        String   @id @default(uuid())
+  companyId String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employees     Employee[]
+  vehicles      Vehicle[]
+  announcements Announcement[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model Employee {
+  id                    String         @id @default(uuid())
+  companyId             String
+  userId                String         @unique
+  employeeNumber        String
+  firstName             String
+  lastName              String
+  dateOfBirth           DateTime?
+  phone                 String?
+  address               String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  position              String
+  departmentId          String?
+  managerId             String?
+  hireDate              DateTime
+  status                EmployeeStatus @default(ACTIVE)
+  photoUrl              String?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  department           Department?           @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  manager              Employee?             @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: SetNull)
+  reports              Employee[]            @relation("EmployeeManager")
+  payments             Payment[]
+  attendance           Attendance[]
+  timeOffRequests      TimeOffRequest[]
+  timeOffBalances      TimeOffBalance[]
+  requests             GeneralRequest[]
+  equipmentAssignments EquipmentAssignment[]
+  vehicleAssignments   VehicleAssignment[]
+  documents            Document[]            @relation("EmployeeDocuments")
+
+  @@unique([companyId, employeeNumber])
+  @@index([companyId, status])
+  @@index([employeeNumber])
+  @@index([managerId])
+  @@index([departmentId])
+  @@index([lastName, firstName])
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  companyId      String
+  employeeId     String
+  payPeriod      String
+  paymentDate    DateTime
+  grossCents     Int
+  deductionCents Int           @default(0)
+  netCents       Int
+  status         PaymentStatus @default(PENDING)
+  reference      String?
+  notes          String?
+  statementKey   String?
+  createdById    String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, paymentDate])
+  @@index([employeeId, paymentDate])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Attendance {
+  id         String           @id @default(uuid())
+  companyId  String
+  employeeId String
+  date       DateTime         @db.Date
+  clockIn    DateTime?
+  clockOut   DateTime?
+  totalMinutes Int?
+  status     AttendanceStatus
+  notes      String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, date])
+  @@index([companyId, date])
+  @@index([status])
+}
+
+model TimeOffBalance {
+  id          String      @id @default(uuid())
+  companyId   String
+  employeeId  String
+  year        Int
+  type        TimeOffType
+  allowance   Int
+  used        Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, year, type])
+  @@index([companyId, year])
+}
+
+model TimeOffRequest {
+  id         String         @id @default(uuid())
+  companyId  String
+  employeeId String
+  type       TimeOffType
+  startDate  DateTime       @db.Date
+  endDate    DateTime       @db.Date
+  days       Int
+  reason     String?
+  attachmentKey String?
+  status     ApprovalStatus @default(PENDING)
+  reviewedById String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, status])
+  @@index([employeeId, startDate])
+  @@index([status, createdAt])
+}
+
+model GeneralRequest {
+  id          String               @id @default(uuid())
+  companyId   String
+  employeeId  String
+  type        GeneralRequestType
+  title       String
+  description String
+  priority    Priority             @default(MEDIUM)
+  status      GeneralRequestStatus @default(OPEN)
+  attachmentKey String?
+  inventoryItemId String?
+  quantity    Int?
+  reviewedById String?
+  reviewedAt  DateTime?
+  reviewNote  String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee      Employee       @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  inventoryItem InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  events        RequestEvent[]
+
+  @@index([companyId, status])
+  @@index([employeeId, createdAt])
+  @@index([type, status])
+}
+
+model RequestEvent {
+  id        String   @id @default(uuid())
+  requestId String
+  actorId   String?
+  action    String
+  note      String?
+  createdAt DateTime @default(now())
+
+  request GeneralRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor   User?          @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([requestId, createdAt])
+}
+
+model Conversation {
+  id           String   @id @default(uuid())
+  companyId    String
+  subject      String?
+  lastMessageAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company      Company                   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@index([companyId, lastMessageAt])
+}
+
+model ConversationParticipant {
+  id             String    @id @default(uuid())
+  conversationId String
+  userId         String
+  lastReadAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String   @id @default(uuid())
+  conversationId String
+  senderId       String
+  body           String
+  attachmentKey  String?
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+}
+
+model Announcement {
+  id           String               @id @default(uuid())
+  companyId    String
+  authorId     String
+  title        String
+  message      String
+  audience     AnnouncementAudience @default(EVERYONE)
+  departmentId String?
+  priority     Priority             @default(MEDIUM)
+  expiresAt    DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  company    Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  author     User               @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  department Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  views      AnnouncementView[]
+
+  @@index([companyId, createdAt])
+  @@index([expiresAt])
+}
+
+model AnnouncementView {
+  id             String   @id @default(uuid())
+  announcementId String
+  userId         String
+  viewedAt       DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  companyId String
+  userId    String
+  type      NotificationType
+  priority  Priority         @default(MEDIUM)
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  dedupeKey String?
+  createdAt DateTime         @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+  @@index([companyId, createdAt])
+}
+
+model InventoryItem {
+  id              String          @id @default(uuid())
+  companyId       String
+  itemNumber      String
+  name            String
+  category        String
+  description     String?
+  quantity        Int             @default(0)
+  minimumQuantity Int             @default(0)
+  unit            String          @default("copë")
+  location        String?
+  supplier        String?
+  costCents       Int             @default(0)
+  status          InventoryStatus @default(ACTIVE)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  company       Company                @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  transactions  InventoryTransaction[]
+  assignments   EquipmentAssignment[]
+  requests      GeneralRequest[]
+
+  @@unique([companyId, itemNumber])
+  @@index([companyId, status])
+  @@index([category])
+}
+
+model InventoryTransaction {
+  id             String           @id @default(uuid())
+  companyId      String
+  itemId         String
+  type           InventoryTxnType
+  quantityChange Int
+  previousQty    Int
+  newQty         Int
+  reason         String
+  actorUserId    String?
+  employeeId     String?
+  createdAt      DateTime         @default(now())
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  item    InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, createdAt])
+  @@index([companyId, createdAt])
+}
+
+model EquipmentAssignment {
+  id           String             @id @default(uuid())
+  companyId    String
+  itemId       String
+  employeeId   String
+  quantity     Int                @default(1)
+  assignedAt   DateTime           @default(now())
+  returnedAt   DateTime?
+  condition    EquipmentCondition @default(GOOD)
+  notes        String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  company  Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  item     InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  employee Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, returnedAt])
+  @@index([itemId])
+  @@index([companyId])
+}
+
+model Vehicle {
+  id                    String        @id @default(uuid())
+  companyId             String
+  vehicleNumber         String
+  make                  String
+  model                 String
+  year                  Int
+  licensePlate          String
+  vin                   String?
+  color                 String?
+  mileage               Int           @default(0)
+  departmentId          String?
+  status                VehicleStatus @default(ACTIVE)
+  purchaseDate          DateTime?
+  registrationExpiresAt DateTime?
+  insuranceExpiresAt    DateTime?
+  inspectionExpiresAt   DateTime?
+  roadTaxExpiresAt      DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  department   Department?          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  documents    VehicleDocument[]
+  maintenances VehicleMaintenance[]
+  assignments  VehicleAssignment[]
+  files        Document[]           @relation("VehicleDocuments")
+
+  @@unique([companyId, vehicleNumber])
+  @@unique([companyId, licensePlate])
+  @@index([companyId, status])
+  @@index([licensePlate])
+  @@index([vehicleNumber])
+  @@index([registrationExpiresAt])
+  @@index([insuranceExpiresAt])
+  @@index([inspectionExpiresAt])
+}
+
+model VehicleDocument {
+  id         String         @id @default(uuid())
+  companyId  String
+  vehicleId  String
+  type       ComplianceType
+  title      String
+  expiresAt  DateTime?
+  fileKey    String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId])
+  @@index([expiresAt])
+}
+
+model VehicleMaintenance {
+  id               String    @id @default(uuid())
+  companyId        String
+  vehicleId        String
+  serviceDate      DateTime
+  mileage          Int?
+  serviceType      String
+  description      String?
+  costCents        Int       @default(0)
+  vendor           String?
+  nextServiceDate  DateTime?
+  nextServiceMileage Int?
+  invoiceKey       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, serviceDate])
+  @@index([vehicleId, serviceDate])
+  @@index([nextServiceDate])
+}
+
+model VehicleAssignment {
+  id         String    @id @default(uuid())
+  companyId  String
+  vehicleId  String
+  employeeId String
+  startDate  DateTime
+  endDate    DateTime?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicle  Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, endDate])
+  @@index([employeeId, endDate])
+}
+
+model Document {
+  id          String            @id @default(uuid())
+  companyId   String
+  ownerType   DocumentOwnerType
+  employeeId  String?
+  vehicleId   String?
+  title       String
+  category    String
+  fileKey     String
+  mimeType    String
+  sizeBytes   Int
+  uploadedById String?
+  createdAt   DateTime          @default(now())
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee Employee? @relation("EmployeeDocuments", fields: [employeeId], references: [id], onDelete: SetNull)
+  vehicle  Vehicle?  @relation("VehicleDocuments", fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, ownerType])
+  @@index([employeeId])
+  @@index([vehicleId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  companyId  String
+  userId     String?
+  action     String
+  entity     String
+  entityId   String
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([action])
+}
+
+model JobRun {
+  id          String   @id @default(uuid())
+  companyId   String?
+  jobName     String
+  startedAt   DateTime @default(now())
+  finishedAt  DateTime?
+  status      String
+  details     Json?
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([jobName, startedAt])
+}
