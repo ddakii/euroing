@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client";
 import {
+  MapPin,
   Bell,
   Boxes,
   CalendarDays,
@@ -36,6 +37,7 @@ export const NAV_ITEMS: {
   { href: "/employees", label: sq.nav.employees, icon: Users, permission: "employees.view_team", group: "main" },
   { href: "/attendance", label: sq.nav.myAttendance, icon: Clock, roles: ["EMPLOYEE"], group: "main" },
   { href: "/attendance", label: sq.nav.attendance, icon: Clock, permission: "attendance.view_team", group: "main" },
+  { href: "/workplaces", label: "Lokacionet e Punës", icon: MapPin, roles: ["ADMIN", "SUPER_ADMIN"], group: "main" },
   { href: "/payments", label: sq.nav.myPayments, icon: Wallet, roles: ["EMPLOYEE"], group: "main" },
   { href: "/payments", label: sq.nav.payments, icon: Wallet, permission: "payments.view_team", group: "main" },
   { href: "/time-off", label: sq.nav.myTimeOff, icon: CalendarDays, roles: ["EMPLOYEE"], group: "main" },

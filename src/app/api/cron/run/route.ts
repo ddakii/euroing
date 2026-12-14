@@ -12,6 +12,7 @@ export async function POST(request: NextRequest) {
       return fail("I paautorizuar.", 401, "UNAUTHORIZED");
     }
 
+    await db.attendanceRejection.deleteMany({where:{createdAt:{lt:new Date(Date.now()-30*86400000)}}});
     const companies = await db.company.findMany({
       select: { id: true, name: true, vehicleWarningDays: true, inventoryAlertEnabled: true },
     });

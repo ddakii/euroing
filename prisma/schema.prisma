@@ -146,6 +146,7 @@ enum EquipmentCondition {
 }
 
 model Company {
+  workplaces Workplace[]
   id                    String   @id @default(uuid())
   name                  String
   slug                  String   @unique
@@ -258,6 +259,10 @@ model Department {
 }
 
 model Employee {
+  workplaceId String?
+  workplace Workplace? @relation(fields: [workplaceId], references: [id])
+  rejections AttendanceRejection[]
+  @@index([workplaceId])
   id                    String         @id @default(uuid())
   companyId             String
   userId                String         @unique
@@ -327,6 +332,11 @@ model Payment {
 }
 
 model Attendance {
+  workplaceId String?
+  workplace Workplace? @relation(fields: [workplaceId], references: [id])
+  checkInGps Json?
+  checkOutGps Json?
+  @@index([workplaceId])
   id         String           @id @default(uuid())
   companyId  String
   employeeId String
@@ -752,4 +762,34 @@ model JobRun {
   company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
   @@index([jobName, startedAt])
+}
+
+model Workplace {
+  id String @id @default(uuid())
+  companyId String
+  company Company @relation(fields: [companyId], references: [id])
+  name String
+  address String
+  latitude Float
+  longitude Float
+  radius Float @default(100)
+  active Boolean @default(true)
+  requireCheckout Boolean @default(true)
+  deletedAt DateTime?
+  employees Employee[]
+  attendance Attendance[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([companyId, deletedAt])
+}
+
+model AttendanceRejection {
+  id String @id @default(uuid())
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  action String
+  reason String
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@index([employeeId])
 }
