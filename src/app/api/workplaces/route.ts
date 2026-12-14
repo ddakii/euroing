@@ -1,5 +1,5 @@
 import { fail, handleError, ok } from "@/lib/api";
-import { saveSite } from "@/server/workplaces";
+import { AssignmentConflict, saveSite } from "@/server/workplaces";
 import { Prisma } from "@prisma/client";
 
 export async function POST(request: Request) {
@@ -13,10 +13,19 @@ export async function POST(request: Request) {
     const message = await saveSite(await request.json().catch(() => null));
     return message ? fail(message, 422) : ok(null);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      ["UNAUTHORIZED", "FORBIDDEN"].includes(error.message)
-    )
+    if (error instanceof AssignmentConflict)
+      return fail(
+        "Disa punonjës nuk janë më në listën e kompanisë. Rifreskoni faqen dhe zgjidhini përsëri.",
+        409,
+        "ASSIGNMENT_CONFLICT",
+      );
+    if (error instanceof Error && error.message === "FORBIDDEN")
+      return fail(
+        "Vetëm administratorët mund të ruajnë lokacionet. Kontrolloni llogarinë tuaj.",
+        403,
+        "FORBIDDEN",
+      );
+    if (error instanceof Error && error.message === "UNAUTHORIZED")
       return handleError(error);
     const code =
       error instanceof Prisma.PrismaClientKnownRequestError

@@ -20,6 +20,7 @@ it("rejects missing auth, worker corrections and monitoring", async () => {
   expect((await POST(request({}))).status).toBe(401);
   vi.mocked(requireUser).mockResolvedValue({ role: "EMPLOYEE" } as AuthUser);
   expect((await correct(request({}))).status).toBe(403);
+  expect((await saveRequest(request({}))).status).toBe(403);
   await expect(saveSite({})).rejects.toThrow("FORBIDDEN");
   expect((await monitor(request({}))).status).toBe(403);
 });
@@ -225,13 +226,19 @@ it.runIf(process.env.GPS_TEST_DB === "1")(
       expect(
         await db.employee.count({ where: { companyId, workplaceId: id } }),
       ).toBe(22);
-      expect(
-        (
-          await saveRequest(
-            request({ ...input, id, workers: [crypto.randomUUID()] }),
-          )
-        ).status,
-      ).toBe(403);
+      vi.mocked(requireUser).mockResolvedValue({
+        companyId,
+        role: "SUPER_ADMIN",
+      } as AuthUser);
+      const repeated = await saveRequest(
+        request({ ...input, id, workers: [...workers, workers[0]] }),
+      );
+      expect(repeated.status).toBe(200);
+      const stale = await saveRequest(
+        request({ ...input, id, workers: [workers[0], crypto.randomUUID()] }),
+      );
+      expect(stale.status).toBe(409);
+      expect((await stale.json()).error.code).toBe("ASSIGNMENT_CONFLICT");
       expect(
         await db.employee.count({ where: { companyId, workplaceId: id } }),
       ).toBe(22);

@@ -5,6 +5,8 @@ import { isAdminRole } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { coordinates } from "@/lib/geofence";
 
+export class AssignmentConflict extends Error {}
+
 const schema = coordinates.extend({
   id: z.string(),
   name: z.string().trim().min(1).max(150),
@@ -45,7 +47,7 @@ export async function saveSite(input: unknown) {
           where: { companyId, id: { in: selected } },
           data: { workplaceId: site.id },
         });
-        if (assigned.count !== selected.length) throw new Error("FORBIDDEN");
+        if (assigned.count !== selected.length) throw new AssignmentConflict();
       }
     },
     { maxWait: 5000, timeout: 15000 },
