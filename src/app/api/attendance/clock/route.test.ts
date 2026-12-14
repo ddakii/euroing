@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { saveSite } from "@/app/(app)/workplaces/actions";
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+import { saveSite } from "@/server/workplaces";
+import { POST as saveRequest } from "@/app/api/workplaces/route";
 import { db } from "@/lib/db";
 import { POST } from "./route";
 import { POST as correct } from "../route";
@@ -20,6 +20,7 @@ it("rejects missing auth, worker corrections and monitoring", async () => {
   expect((await POST(request({}))).status).toBe(401);
   vi.mocked(requireUser).mockResolvedValue({ role: "EMPLOYEE" } as AuthUser);
   expect((await correct(request({}))).status).toBe(403);
+  expect((await saveRequest(request({}))).status).toBe(403);
   await expect(saveSite({})).rejects.toThrow("FORBIDDEN");
   expect((await monitor(request({}))).status).toBe(403);
 });
@@ -167,6 +168,84 @@ it.runIf(process.env.GPS_TEST_DB === "1")(
       await db.employee.deleteMany({ where: { companyId } });
       await db.workplace.deleteMany({ where: { companyId } });
       await db.user.deleteMany({ where: { companyId } });
+      await db.company.delete({ where: { id: companyId } });
+    }
+  },
+);
+
+it.runIf(process.env.GPS_TEST_DB === "1")(
+  "creates a workplace with 22 workers and rolls back invalid assignments",
+  async () => {
+    const slug = crypto.randomUUID();
+    const { id: companyId } = await db.company.create({
+      data: { slug, name: slug },
+    });
+    try {
+      vi.mocked(requireUser).mockResolvedValue({
+        companyId,
+        role: "ADMIN",
+      } as AuthUser);
+      const workers = Array.from({ length: 22 }, () => crypto.randomUUID());
+      await db.user.createMany({
+        data: workers.map((id) => ({
+          companyId,
+          id,
+          email: id + "@example.org",
+          passwordHash: "disabled",
+          role: "EMPLOYEE" as const,
+        })),
+      });
+      await db.employee.createMany({
+        data: workers.map((id) => ({
+          id,
+          companyId,
+          userId: id,
+          employeeNumber: id,
+          firstName: "A",
+          lastName: "B",
+          position: "A",
+          hireDate: new Date(),
+        })),
+      });
+      const input = {
+        id: "",
+        name: "Prishtinë",
+        address: "Adresa",
+        latitude: 42.6,
+        longitude: 21.1,
+        radius: 500,
+        active: true,
+        requireCheckout: true,
+        remove: false,
+        workers,
+      };
+      expect((await saveRequest(request(input))).status).toBe(200);
+      const { id } = await db.workplace.findFirstOrThrow({
+        where: { companyId },
+      });
+      expect(
+        await db.employee.count({ where: { companyId, workplaceId: id } }),
+      ).toBe(22);
+      vi.mocked(requireUser).mockResolvedValue({
+        companyId,
+        role: "SUPER_ADMIN",
+      } as AuthUser);
+      const repeated = await saveRequest(
+        request({ ...input, id, workers: [...workers, workers[0]] }),
+      );
+      expect(repeated.status).toBe(200);
+      const stale = await saveRequest(
+        request({ ...input, id, workers: [workers[0], crypto.randomUUID()] }),
+      );
+      expect(stale.status).toBe(409);
+      expect((await stale.json()).error.code).toBe("ASSIGNMENT_CONFLICT");
+      expect(
+        await db.employee.count({ where: { companyId, workplaceId: id } }),
+      ).toBe(22);
+    } finally {
+      await db.employee.deleteMany({ where: { companyId } });
+      await db.user.deleteMany({ where: { companyId } });
+      await db.workplace.deleteMany({ where: { companyId } });
       await db.company.delete({ where: { id: companyId } });
     }
   },
