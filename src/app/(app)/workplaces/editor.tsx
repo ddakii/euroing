@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { locate, denied } from "@/lib/geofence";
-import { saveSite } from "./actions";
+
 import { toast } from "sonner";
 import "leaflet/dist/leaflet.css";
 
@@ -119,24 +119,33 @@ function Form({
   async function submit(data: FormData, remove: boolean) {
     setBusy(true);
     try {
-      const error = await saveSite({
-        id: site?.id ?? "",
-        name: data.get("name"),
-        address: data.get("address"),
-        latitude: +lat,
-        longitude: +lng,
-        radius: +radius,
-        active: data.has("active"),
-        requireCheckout: data.has("checkout"),
-        workers,
-        remove,
+      const response = await fetch("/api/workplaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: site?.id ?? "",
+          name: data.get("name"),
+          address: data.get("address"),
+          latitude: +lat,
+          longitude: +lng,
+          radius: +radius,
+          active: data.has("active"),
+          requireCheckout: data.has("checkout"),
+          workers,
+          remove,
+        }),
       });
-      if (error) return toast.error(error);
+      if (response.redirected)
+        return toast.error("Seanca ka skaduar. Hyni përsëri.");
+      const json = await response.json();
+      if (!json.ok) return toast.error(json.error.message);
       toast.success(remove ? "Lokacioni u fshi." : "Lokacioni u ruajt.");
       if (remove) reset();
-      if (!site) window.location.reload();
+      window.location.reload();
     } catch {
-      toast.error("Ruajtja dështoi. Provoni përsëri.");
+      toast.error(
+        "Ruajtja nuk u konfirmua. Kontrolloni listën para se të provoni përsëri.",
+      );
     } finally {
       setBusy(false);
     }
