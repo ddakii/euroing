@@ -1,3 +1,4 @@
+import { AttendanceClock } from "@/components/attendance-clock";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, Boxes, Bus, CalendarDays, ClipboardCheck, Users, Wallet } from "lucide-react";
@@ -40,6 +41,7 @@ export default async function DashboardPage() {
           </h1>
           <p className="mt-1.5 text-sm text-[var(--muted)]">{sq.dashboard.employeeSubtitle}</p>
         </div>
+        <AttendanceClock/>
 
         <div className="grid gap-3 sm:grid-cols-2">
           {EMPLOYEE_HOME_ACTIONS.map((action) => (

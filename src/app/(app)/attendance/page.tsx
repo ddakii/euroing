@@ -1,5 +1,8 @@
 "use client";
 
+import { Monitor } from "@/components/attendance-monitor";
+import { AttendanceClock } from "@/components/attendance-clock";
+import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -28,9 +31,13 @@ type Row = {
 
 type Emp = { id: string; firstName: string; lastName: string };
 
-const selectClass = "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
+const selectClass =
+  "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
 
 export default function AttendancePage() {
+  const [admin, setAdmin] = useState(false);
+  const [worker, setWorker] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [items, setItems] = useState<Row[]>([]);
   const [calendarItems, setCalendarItems] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
@@ -69,21 +76,30 @@ export default function AttendancePage() {
     setLoading(false);
   }
 
+  async function loadEmployees(exclude: string | null) {
+    const list: Emp[] = [];
+    for (let page = 1; ; page++) {
+      const json = await (await fetch("/api/employees?page=" + page)).json();
+      if (!json.ok || !json.data.items.length) break;
+      list.push(...json.data.items);
+      if (list.length >= json.data.total) break;
+    }
+    setEmployees(list.filter((e) => e.id !== exclude));
+  }
+
   useEffect(() => {
     fetch("/api/me")
       .then((r) => r.json())
       .then((j) => {
+        void load(1);
         const manage = j.ok && ["SUPER_ADMIN", "ADMIN", "MANAGER"].includes(j.data.role);
+        setAdmin(j.ok && ["ADMIN", "SUPER_ADMIN"].includes(j.data.role));
+        setWorker(j.ok && !!j.data.employeeId);
         setCanManage(manage);
         if (manage) {
-          fetch("/api/employees?take=100")
-            .then((r) => r.json())
-            .then((e) => {
-              if (e.ok) setEmployees(e.data.items);
-            });
+          void loadEmployees(j.data.role === "MANAGER" ? j.data.employeeId : null);
         }
       });
-    void load(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -96,18 +112,24 @@ export default function AttendancePage() {
         employeeId: form.employeeId,
         date: form.date,
         status: form.status,
-        clockIn: form.clockIn ? `${form.date}T${form.clockIn}:00` : undefined,
-        clockOut: form.clockOut ? `${form.date}T${form.clockOut}:00` : undefined,
+        clockIn: form.clockIn ? new Date(`${form.date}T${form.clockIn}:00`).toISOString() : undefined,
+        clockOut: form.clockOut ? new Date(`${form.date}T${form.clockOut}:00`).toISOString() : undefined,
         notes: form.notes,
       }),
     });
     const json = await res.json();
-    if (json.ok) void load(page);
+    if (json.ok) {
+      void load(page);
+      setRevision((r) => r + 1);
+      toast.success("Prezenca u ruajt.");
+    } else toast.error(json.error.message);
   }
 
   return (
     <div>
       <PageHeader title={sq.attendance.title} description={`${total} ${sq.nav.attendance.toLowerCase()}`} />
+      {worker && <AttendanceClock refresh={() => void load(page)} />}
+      {admin && <Monitor revision={revision} />}
 
       {(() => {
         const present = calendarItems.filter((a) => a.status === "PRESENT").length;
@@ -117,7 +139,12 @@ export default function AttendancePage() {
         return (
           <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard icon={UserCheck} label={sq.attendance.present} value={present} tone="success" />
-            <KpiCard icon={UserMinus} label={sq.attendance.absent} value={absent} tone={absent ? "danger" : "default"} />
+            <KpiCard
+              icon={UserMinus}
+              label={sq.attendance.absent}
+              value={absent}
+              tone={absent ? "danger" : "default"}
+            />
             <KpiCard icon={Clock} label={sq.attendance.late} value={late} tone={late ? "warning" : "default"} />
             <KpiCard icon={CalendarDays} label={sq.attendance.onLeave} value={leave} />
           </div>
@@ -162,11 +189,20 @@ export default function AttendancePage() {
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.common.date}</Label>
-                <Input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+                <Input
+                  type="date"
+                  required
+                  value={form.date}
+                  onChange={(e) => setForm({ ...form, date: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.common.status}</Label>
-                <select className={`${selectClass} w-full`} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                <select
+                  className={`${selectClass} w-full`}
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                >
                   <option value="PRESENT">{sq.status.PRESENT}</option>
                   <option value="ABSENT">{sq.status.ABSENT}</option>
                   <option value="LATE">{sq.status.LATE}</option>
@@ -178,12 +214,24 @@ export default function AttendancePage() {
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.attendance.clockIn}</Label>
-                <Input type="time" value={form.clockIn} onChange={(e) => setForm({ ...form, clockIn: e.target.value })} />
+                <Input
+                  type="time"
+                  value={form.clockIn}
+                  onChange={(e) => setForm({ ...form, clockIn: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.attendance.clockOut}</Label>
-                <Input type="time" value={form.clockOut} onChange={(e) => setForm({ ...form, clockOut: e.target.value })} />
+                <Input
+                  type="time"
+                  value={form.clockOut}
+                  onChange={(e) => setForm({ ...form, clockOut: e.target.value })}
+                />
               </div>
+              <label>
+                Arsyeja e korrigjimit
+                <Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+              </label>
               <div className="flex items-end">
                 <Button type="submit">{sq.common.save}</Button>
               </div>
@@ -225,10 +273,28 @@ export default function AttendancePage() {
             </table>
           </TableShell>
           <div className="mt-4 flex justify-end gap-2">
-            <Button variant="outline" size="sm" disabled={page === 1} onClick={() => { const n = page - 1; setPage(n); void load(n); }}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === 1}
+              onClick={() => {
+                const n = page - 1;
+                setPage(n);
+                void load(n);
+              }}
+            >
               Para
             </Button>
-            <Button variant="outline" size="sm" disabled={page * 20 >= total} onClick={() => { const n = page + 1; setPage(n); void load(n); }}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page * 20 >= total}
+              onClick={() => {
+                const n = page + 1;
+                setPage(n);
+                void load(n);
+              }}
+            >
               Tjetra
             </Button>
           </div>
@@ -274,7 +340,7 @@ function AttendanceCalendar({ items }: { items: Row[] }) {
             return (
               <div
                 key={i}
-                className={`min-h-9 rounded-lg px-1 py-1.5 text-[12px] ${day ? status ? tone[status] ?? "bg-[var(--hover)]" : "bg-[var(--soft)] text-[var(--ink)]" : ""}`}
+                className={`min-h-9 rounded-lg px-1 py-1.5 text-[12px] ${day ? (status ? (tone[status] ?? "bg-[var(--hover)]") : "bg-[var(--soft)] text-[var(--ink)]") : ""}`}
               >
                 {day ?? ""}
               </div>
