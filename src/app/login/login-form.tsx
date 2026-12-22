@@ -43,10 +43,9 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-7 shadow-[var(--shadow)] sm:p-8">
-      <h1 className="text-[30px] font-semibold tracking-[-0.03em] text-[var(--ink)]">{sq.auth.welcomeBack}</h1>
-      <p className="mt-2 text-sm text-[var(--muted)]">{sq.auth.workspace}</p>
-      <div className="mt-7 space-y-5">
+    <form onSubmit={onSubmit} aria-labelledby="staff-login-title" className="mt-5 border-t border-[#d2e0e3] pt-5">
+      <h2 id="staff-login-title" className="text-base font-bold text-[#0f3d47]">Hyrja për stafin</h2>
+      <div className="mt-3 space-y-3">
         <div className="space-y-2">
           <Label htmlFor="email">{sq.auth.email}</Label>
           <Input
@@ -56,8 +55,8 @@ export function LoginForm() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="h-11"
-            placeholder="emri@euroing.al"
+            className="h-11 rounded-[9px] border-[#bacfd3]"
+            placeholder="emri@kompania.com"
           />
         </div>
         <div className="space-y-2">
@@ -70,7 +69,7 @@ export function LoginForm() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="h-11 pr-12"
+              className="h-11 rounded-[9px] border-[#bacfd3] pr-12"
             />
             <button
               type="button"
@@ -82,7 +81,7 @@ export function LoginForm() {
             </button>
           </div>
         </div>
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <label className="flex items-center gap-2 text-[var(--muted)]">
             <input
               type="checkbox"
@@ -96,8 +95,8 @@ export function LoginForm() {
             {sq.auth.forgot}
           </a>
         </div>
-        {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-        <Button type="submit" className="h-11 w-full" disabled={busy}>
+        {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
+        <Button type="submit" className="h-11 w-full rounded-[9px] bg-[#146775] font-bold text-white hover:bg-[#0f5562]" disabled={busy}>
           {busy ? sq.common.loading : sq.auth.signIn}
         </Button>
       </div>
