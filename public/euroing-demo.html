@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="sq">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex">
+  <title>EUROING · Demo e prezencës</title>
+  <link rel="icon" href="/euroing-icon-teal.png">
+  <link rel="stylesheet" href="/euroing-demo.css">
+  <script src="/euroing-demo.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="/euroing-logo-teal.png" width="148" alt="EUROING">
+    <span class="badge">DEMO E PORTOFOLIT</span>
+  </header>
+  <main>
+    <section id="sign-in" class="card login" aria-labelledby="login-title">
+      <p class="kicker">PREZENCA NË PUNISHTE</p>
+      <h1 id="login-title" tabindex="-1">Hyr në demo</h1>
+      <p class="muted">Provo regjistrimin e prezencës dhe panelin e stafit me të dhëna fiktive. Kjo demo nuk lidhet me llogaritë reale.</p>
+      <dl class="credentials"><div><dt>Email demo</dt><dd><code>admin@demo.test</code></dd></div><div><dt>Fjalëkalimi demo</dt><dd><code>admin123</code></dd></div></dl>
+      <button class="primary" id="quick-start" type="button" disabled>Provo demon pa shkruar</button>
+      <form id="demo-form" autocomplete="off">
+        <p class="muted">Ose përdor të dhënat demo më sipër:</p>
+        <label for="demo-email">Email</label>
+        <input id="demo-email" type="email" autocomplete="off" placeholder="admin@demo.test" required>
+        <label for="demo-password">Fjalëkalimi</label>
+        <input id="demo-password" type="password" autocomplete="off" placeholder="admin123" required>
+        <p id="login-message" class="error" role="alert" hidden>Përdor emailin dhe fjalëkalimin e shfaqur te demoja.</p>
+        <button class="secondary" id="manual-start" type="submit" disabled>Hyr me të dhënat demo</button>
+      </form>
+      <noscript><p class="error">Për të provuar demonstrimin, aktivizo JavaScript.</p></noscript>
+      <a class="return" href="/login">Kthehu te hyrja e rregullt</a>
+    </section>
+    <section id="dashboard" aria-labelledby="dashboard-title" hidden>
+      <div class="heading">
+        <div><p class="kicker">ADMIN DEMO · TË DHËNA FIKTIVE</p><h1 id="dashboard-title" tabindex="-1">Prezenca sot</h1></div>
+        <button id="sign-out" class="secondary" type="button">Dil nga demoja</button>
+      </div>
+      <div class="stats" aria-label="Përmbledhja">
+        <div class="card stat"><span>Në punë</span><strong id="present">2</strong></div>
+        <div class="card stat"><span>Punëtorë në listë</span><strong>3</strong></div>
+        <div class="card stat"><span>Punishte demo</span><strong>2</strong></div>
+      </div>
+      <section class="card panel">
+        <h2>Provo check-in</h2>
+        <p class="muted">Simulo distancën nga punishtja. Kjo faqe nuk kërkon lokacionin e pajisjes.</p>
+        <div class="controls">
+          <div><label for="radius">Rrezja e lejuar (m)</label><input type="number" id="radius" min="25" max="500" value="100"></div>
+          <div><label for="position">Pozicioni i simuluar</label><select id="position"><option value="45">45 m larg</option><option value="180">180 m larg</option></select></div>
+          <button type="button" class="primary" id="clock-in">Regjistro hyrjen</button>
+          <button type="button" class="secondary" id="clock-out" disabled>Regjistro daljen</button>
+        </div>
+        <p id="clock-message" role="status" aria-live="polite" class="feedback"></p>
+      </section>
+      <section class="card panel">
+        <h2>Lista e prezencës</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Punëtori</th><th scope="col">Punishtja</th><th scope="col">Statusi</th></tr></thead>
+          <tbody>
+            <tr><td>Arta (demo)</td><td>Punishtja A</td><td>Në punë</td></tr>
+            <tr><td>Blerti (demo)</td><td>Punishtja B</td><td>Në punë</td></tr>
+            <tr><td>Punëtori testues</td><td>Punishtja A</td><td id="demo-status">Pa hyrje</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
