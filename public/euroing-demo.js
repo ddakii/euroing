@@ -73,4 +73,8 @@
   });
   get("quick-start").disabled = false;
   get("manual-start").disabled = false;
+  if (window.location.hash === "#start") {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    openDemo();
+  }
 })();
