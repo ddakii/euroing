@@ -57,7 +57,7 @@ export function LoginForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="h-11"
-            placeholder="emri@euroing.al"
+            placeholder="emri@kompania.al"
           />
         </div>
         <div className="space-y-2">

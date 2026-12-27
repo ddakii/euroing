@@ -17,7 +17,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           </h2>
           <p className="mt-4 text-[15px] leading-relaxed text-white/80">{sq.tagline}</p>
         </div>
-        <p className="relative text-sm text-white/60">© {new Date().getFullYear()} EUROING</p>
+        <p className="relative text-sm text-white/60">© {new Date().getFullYear()} Ekipix</p>
       </div>
       <div className="flex min-h-screen flex-col justify-center px-5 py-10 sm:px-10">
         <div className="mx-auto mb-8 w-[180px] lg:hidden">

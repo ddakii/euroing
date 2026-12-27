@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
-const RATIO = 111 / 407;
+const RATIO = 42 / 166;
 
 export function Logo({
   className,
@@ -16,21 +16,17 @@ export function Logo({
   onDark?: boolean;
   mark?: boolean;
 }) {
-  const src = mark
-    ? onDark
-      ? "/euroing-icon-white.png"
-      : "/euroing-icon-teal.png"
-    : onDark
-      ? "/euroing-logo-white.png"
-      : "/euroing-logo-teal.png";
+  const src = `/logo-ekipix-${mark ? "mark" : "wordmark"}${onDark ? "-dark" : ""}.svg`;
   const height = mark ? width : Math.max(1, Math.round(width * RATIO));
   return (
     <Image
       src={src}
-      alt="EUROING"
+      alt="Ekipix"
       width={width}
       height={height}
-      priority={priority}
+      preload={priority}
+      unoptimized
+      style={{ width }}
       className={cn("logo-img", className)}
     />
   );

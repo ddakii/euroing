@@ -1,6 +1,6 @@
 export const sq = {
-  appName: "EUROING",
-  tagline: "Platforma e menaxhimit të ndërtimit",
+  appName: "Ekipix",
+  tagline: "Platforma e menaxhimit të fuqisë punëtore",
   nav: {
     home: "Ballina",
     dashboard: "Paneli",

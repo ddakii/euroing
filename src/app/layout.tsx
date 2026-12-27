@@ -11,7 +11,8 @@ export const metadata: Metadata = {
     template: `%s · ${sq.appName}`,
   },
   description: sq.tagline,
-  icons: { icon: "/icon.png" },
+  applicationName: sq.appName,
+  icons: { icon: "/logo-ekipix-favicon.svg", apple: "/icon.png" },
 };
 
 export default function RootLayout({

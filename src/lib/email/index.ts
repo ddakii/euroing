@@ -29,7 +29,7 @@ export function emailLayout(title: string, body: string) {
       <tr>
         <td align="center">
           <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:28px;">
-            <tr><td style="font-size:13px;letter-spacing:.12em;color:#1a8192;font-weight:700;">EUROING</td></tr>
+            <tr><td style="font-size:13px;letter-spacing:.12em;color:#1a8192;font-weight:700;">Ekipix</td></tr>
             <tr><td style="padding-top:16px;font-size:20px;font-weight:700;">${title}</td></tr>
             <tr><td style="padding-top:12px;font-size:14px;line-height:1.6;color:#374151;">${body}</td></tr>
           </table>
