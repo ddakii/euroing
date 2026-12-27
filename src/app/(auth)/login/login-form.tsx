@@ -54,9 +54,9 @@ export function LoginForm() {
       <div className="mt-7 space-y-5">
         <div className="space-y-2">
           <details className="mb-4 text-xs">
-            <summary>Një email në disa kompani?</summary>
-            <Label htmlFor="company">Kodi i kompanisë</Label>
-            <Input id="company" value={company} onChange={(e) => setCompany(e.target.value)} />
+            <summary>Kodi i kompanisë (opsional)</summary>
+            <Label htmlFor="company" className="sr-only">Kodi i kompanisë</Label>
+            <Input id="company" className="mt-2" value={company} onChange={(e) => setCompany(e.target.value)} />
           </details>
           <Label htmlFor="email">{sq.auth.email}</Label>
           <Input
