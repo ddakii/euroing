@@ -14,13 +14,13 @@ export function Pagination({
   return (
     <div className="ek-row my-4">
       <Button variant="outline" size="sm" disabled={page === 1} onClick={() => onChange(page - 1)}>
-        ← Mbrapa
+        Mbrapa
       </Button>
       <span className="text-sm">
         {page} / {Math.ceil(total / take)} · {total} gjithsej
       </span>
       <Button variant="outline" size="sm" disabled={page * take >= total} onClick={() => onChange(page + 1)}>
-        Tjetër →
+        Tjetër
       </Button>
     </div>
   );

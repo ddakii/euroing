@@ -147,7 +147,7 @@ export default function AttendancePage() {
       <PageHeader
         actions={
           <a href="/attendance/corrections" className="ek-link">
-            Korrigjime →
+            Korrigjime
           </a>
         }
         title={sq.attendance.title}

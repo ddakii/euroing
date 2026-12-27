@@ -95,7 +95,7 @@ export default async function DashboardPage() {
                   : "Pa turn të planifikuar sot"}
               </Link>
               <Link className="ek-link" href="/tasks">
-                {openTasks} detyra të hapura →
+                {openTasks} detyra të hapura
               </Link>
             </div>
           </div>

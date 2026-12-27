@@ -208,7 +208,7 @@ export default function MessagesPage() {
               <>
                 <div className="border-b border-[var(--border)] px-5 py-4">
                   <button className="ek-link lg:hidden" onClick={() => setActive(null)}>
-                    ← Bisedat
+                    Bisedat
                   </button>
                   <p className="font-semibold text-[var(--ink)]">{subject || sq.messages.conversations}</p>
                 </div>

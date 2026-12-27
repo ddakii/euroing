@@ -320,7 +320,7 @@ export default function PaymentsPage() {
                     <td>
                       {p.payPeriod}
                       <a className="ek-link block" href={"/payments/" + p.id}>
-                        Fletëpagesa ↗
+                        Fletëpagesa
                       </a>
                     </td>
                     <td>{formatDate(p.paymentDate)}</td>

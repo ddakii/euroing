@@ -249,7 +249,7 @@ export default function SettingsPage() {
                 {section === "notifications" || section === "inventory" ? (
                   <div>
                     <Link className="ek-link" href="/notifications">
-                      Preferencat personale →
+                      Preferencat personale
                     </Link>
                     <label className="mt-4 flex items-center gap-2 text-sm text-[var(--text)] sm:col-span-2">
                       <input

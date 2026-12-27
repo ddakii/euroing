@@ -106,7 +106,7 @@ export default function TimeOffPage() {
       <PageHeader
         actions={
           <a href="/schedule" className="ek-link">
-            Kalendari i ekipit →
+            Kalendari i ekipit
           </a>
         }
         title={sq.timeOff.title}
