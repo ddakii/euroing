@@ -20,7 +20,7 @@ export default async function Corrections() {
         description="Shkruani orën lokale të pajisjes. Kërkesat shfaqen në orën e kompanisë."
         actions={
           <Link className="ek-link" href="/attendance">
-            ← Prezenca
+            Prezenca
           </Link>
         }
       />

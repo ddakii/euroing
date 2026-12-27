@@ -45,7 +45,7 @@ export async function GET(_request: NextRequest, ctx: Ctx) {
           to: data?.to,
           department:
             data?.nextDepartment && data.previousDepartment !== data.nextDepartment
-              ? (data.previousDepartment || "—") + " → " + data.nextDepartment
+              ? "nga " + (data.previousDepartment || "—") + " në " + data.nextDepartment
               : undefined,
         };
       }),

@@ -206,7 +206,7 @@ export default function EmployeeProfilePage() {
                     ? "Çaktivizim"
                     : "Përditësim"}
             </b>
-            {h.department} {h.from && h.from !== h.to ? h.from + " → " + h.to : null}
+            {h.department} {h.from && h.from !== h.to ? "nga " + h.from + " në " + h.to : null}
           </div>
         ))}
         <div className="ek-line">

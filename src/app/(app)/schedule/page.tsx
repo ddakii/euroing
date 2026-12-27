@@ -58,7 +58,7 @@ export default async function Schedule({
         description={"Turnet, disponueshmëria dhe lejet · " + user.timezone}
         actions={
           <Link href="/time-off" className="ek-link">
-            Lejet →
+            Lejet
           </Link>
         }
       />
@@ -70,11 +70,11 @@ export default async function Schedule({
             </h2>
             <div className="ek-tabs">
               <Link aria-label="Muaji i kaluar" href={href(shiftMonth(-1))}>
-                ←
+                Mbrapa
               </Link>
               <Link href={href(today)}>Sot</Link>
               <Link aria-label="Muaji tjetër" href={href(shiftMonth(1))}>
-                →
+                Tjetër
               </Link>
             </div>
           </div>
