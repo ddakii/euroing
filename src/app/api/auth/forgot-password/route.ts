@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       const link = `${env.NEXT_PUBLIC_APP_URL}/reset-password?token=${token}`;
       await sendEmail({
         to: user.email,
-        subject: "Rivendosja e fjalëkalimit · EUROING",
+        subject: "Rivendosja e fjalëkalimit · Ekipix",
         html: emailLayout(
           "Rivendosni fjalëkalimin",
           `Kërkesa për rivendosje u pranua. Hapni këtë lidhje brenda 60 minutave: <a href="${link}">${link}</a>`,
