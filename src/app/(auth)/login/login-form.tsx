@@ -11,7 +11,6 @@ import { sq } from "@/lib/i18n/sq";
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -27,7 +26,7 @@ export function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ company, email, password, remember }),
+        body: JSON.stringify({ email, password, remember }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -53,11 +52,6 @@ export function LoginForm() {
       <p className="mt-2 text-sm text-[var(--muted)]">{sq.auth.workspace}</p>
       <div className="mt-7 space-y-5">
         <div className="space-y-2">
-          <details className="mb-4 text-xs">
-            <summary>Kodi i kompanisë (opsional)</summary>
-            <Label htmlFor="company" className="sr-only">Kodi i kompanisë</Label>
-            <Input id="company" className="mt-2" value={company} onChange={(e) => setCompany(e.target.value)} />
-          </details>
           <Label htmlFor="email">{sq.auth.email}</Label>
           <Input
             id="email"
