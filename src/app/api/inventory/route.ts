@@ -1,5 +1,7 @@
+import { z } from "zod";
+import { pagination } from "@/lib/api";
 import { NextRequest } from "next/server";
-import type { InventoryStatus } from "@prisma/client";
+import { InventoryStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { handleError, ok } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
@@ -14,12 +16,11 @@ export async function GET(request: NextRequest) {
     const { searchParams } = request.nextUrl;
     const q = searchParams.get("q")?.trim() ?? "";
     const status = searchParams.get("status") ?? undefined;
-    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const take = Math.min(100, Math.max(1, Number(searchParams.get("take") ?? 20)));
+    const { page, take } = pagination(searchParams);
 
     const where = {
       companyId: user.companyId,
-      ...(status ? { status: status as InventoryStatus } : {}),
+      ...(status ? { status: z.enum(InventoryStatus).parse(status) } : {}),
       ...(q
         ? {
             OR: [
@@ -41,7 +42,12 @@ export async function GET(request: NextRequest) {
       db.inventoryItem.count({ where }),
     ]);
 
+    const assigned = await db.equipmentAssignment.aggregate({
+      where: { companyId: user.companyId, returnedAt: null, item: where },
+      _sum: { quantity: true },
+    });
     return ok({
+      assigned: assigned._sum.quantity ?? 0,
       items: items.map((item) => ({
         ...item,
         lowStock: item.quantity <= item.minimumQuantity,

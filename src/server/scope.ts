@@ -8,7 +8,7 @@ export function employeeVisibility(user: AuthUser): Prisma.EmployeeWhereInput {
   if (user.role === "MANAGER") {
     return {
       companyId: user.companyId,
-      OR: [{ id: user.employeeId ?? "__none__" }, { managerId: user.employeeId }],
+      OR: [{ id: user.employeeId ?? "__none__" }, { managerId: user.employeeId ?? "__none__" }],
     };
   }
   return { companyId: user.companyId };
@@ -21,22 +21,22 @@ export function paymentVisibility(user: AuthUser): Prisma.PaymentWhereInput {
   if (user.role === "MANAGER") {
     return {
       companyId: user.companyId,
-      employee: { OR: [{ id: user.employeeId ?? "__none__" }, { managerId: user.employeeId }] },
+      employee: { OR: [{ id: user.employeeId ?? "__none__" }, { managerId: user.employeeId ?? "__none__" }] },
     };
   }
   return { companyId: user.companyId };
 }
 
 export function attendanceVisibility(user: AuthUser): Prisma.AttendanceWhereInput {
-  return { employee: employeeVisibility(user) };
+  return { companyId: user.companyId, employee: employeeVisibility(user) };
 }
 
 export function timeOffVisibility(user: AuthUser): Prisma.TimeOffRequestWhereInput {
-  return { employee: employeeVisibility(user) };
+  return { companyId: user.companyId, employee: employeeVisibility(user) };
 }
 
 export function requestVisibility(user: AuthUser): Prisma.GeneralRequestWhereInput {
-  return { employee: employeeVisibility(user) };
+  return { companyId: user.companyId, employee: employeeVisibility(user) };
 }
 
 export function documentVisibility(user: AuthUser): Prisma.DocumentWhereInput {
@@ -53,7 +53,7 @@ export function documentVisibility(user: AuthUser): Prisma.DocumentWhereInput {
         { ownerType: "COMPANY" },
         { ownerType: "VEHICLE" },
         { employeeId: user.employeeId ?? "__none__" },
-        { employee: { managerId: user.employeeId } },
+        { employee: { managerId: user.employeeId ?? "__none__" } },
       ],
     };
   }

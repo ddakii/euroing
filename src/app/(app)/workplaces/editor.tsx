@@ -17,30 +17,27 @@ type Worker = {
   department: { name: string } | null;
   workplaceId: string | null;
 };
-export default function Editor({
-  sites,
-  employees,
-}: {
-  sites: Workplace[];
-  employees: Worker[];
-}) {
+export default function Editor({ sites, employees }: { sites: Workplace[]; employees: Worker[] }) {
   const [id, setId] = useState("");
   const site = sites.find((s) => s.id === id);
   return (
     <div className="space-y-4">
-      <select
-        aria-label="Lokacioni"
-        className="w-full rounded-lg border p-3"
-        value={id}
-        onChange={(e) => setId(e.target.value)}
-      >
-        <option value="">+ Lokacion i ri</option>
-        {sites.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name} · {s.radius} m {s.active ? "" : "(joaktiv)"}
-          </option>
-        ))}
-      </select>
+      <div className="ek-panel ek-row">
+        <h2>{site ? site.name : "Vendos një zonë pune"}</h2>
+        <select
+          aria-label="Lokacioni"
+          className="flex-1 max-w-md rounded-lg border p-3"
+          value={id}
+          onChange={(e) => setId(e.target.value)}
+        >
+          <option value="">+ Lokacion i ri</option>
+          {sites.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} · {s.radius} m {s.active ? "" : "(joaktiv)"}
+            </option>
+          ))}
+        </select>
+      </div>
       <Form
         key={site ? site.id + site.updatedAt.toISOString() : "new"}
         site={site}
@@ -66,9 +63,7 @@ function Form({
   const [lat, setLat] = useState(String(site?.latitude ?? ""));
   const [lng, setLng] = useState(String(site?.longitude ?? ""));
   const [radius, setRadius] = useState(String(site?.radius ?? 100));
-  const [workers, setWorkers] = useState(
-    employees.filter((e) => e.workplaceId === site?.id).map((e) => e.id),
-  );
+  const [workers, setWorkers] = useState(employees.filter((e) => e.workplaceId === site?.id).map((e) => e.id));
   const [busy, setBusy] = useState(false);
   const element = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
@@ -85,8 +80,7 @@ function Form({
       map = L.map(element.current).setView([42.66, 21.16], 12);
       mapRef.current = map;
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 19,
       }).addTo(map);
       map.on("click", (e) => select(e.latlng.lat, e.latlng.wrap().lng));
@@ -99,13 +93,7 @@ function Form({
   }, []);
   useEffect(() => {
     if (!circle || !element.current) return;
-    if (
-      !lat ||
-      !lng ||
-      Math.abs(+lat) > 90 ||
-      Math.abs(+lng) > 180 ||
-      !(+radius > 0)
-    ) {
+    if (!lat || !lng || Math.abs(+lat) > 90 || Math.abs(+lng) > 180 || !(+radius > 0)) {
       circle.remove();
       return;
     }
@@ -135,17 +123,14 @@ function Form({
           remove,
         }),
       });
-      if (response.redirected)
-        return toast.error("Seanca ka skaduar. Hyni përsëri.");
+      if (response.redirected) return toast.error("Seanca ka skaduar. Hyni përsëri.");
       const json = await response.json();
       if (!json.ok) return toast.error(json.error.message);
       toast.success(remove ? "Lokacioni u fshi." : "Lokacioni u ruajt.");
       if (remove) reset();
       window.location.reload();
     } catch {
-      toast.error(
-        "Ruajtja nuk u konfirmua. Kontrolloni listën para se të provoni përsëri.",
-      );
+      toast.error("Ruajtja nuk u konfirmua. Kontrolloni listën para se të provoni përsëri.");
     } finally {
       setBusy(false);
     }
@@ -157,12 +142,8 @@ function Form({
           className="grid gap-4 text-sm lg:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            const remove =
-              (e.nativeEvent as SubmitEvent).submitter?.id === "remove";
-            if (
-              !remove ||
-              confirm("Të fshihet lokacioni dhe të hiqen caktimet?")
-            )
+            const remove = (e.nativeEvent as SubmitEvent).submitter?.id === "remove";
+            if (!remove || confirm("Të fshihet lokacioni dhe të hiqen caktimet?"))
               void submit(new FormData(e.currentTarget), remove);
           }}
         >
@@ -217,20 +198,11 @@ function Form({
               Përdor lokacionin tim
             </Button>
             <label className="block">
-              <input
-                type="checkbox"
-                name="active"
-                defaultChecked={site?.active ?? true}
-              />{" "}
-              Aktiv
+              <input type="checkbox" name="active" defaultChecked={site?.active ?? true} /> Aktiv
             </label>
             <label className="block">
-              <input
-                type="checkbox"
-                name="checkout"
-                defaultChecked={site?.requireCheckout ?? true}
-              />{" "}
-              Kërko daljen brenda zonës
+              <input type="checkbox" name="checkout" defaultChecked={site?.requireCheckout ?? true} /> Kërko daljen
+              brenda zonës
             </label>
           </div>
           <div>
@@ -248,19 +220,13 @@ function Form({
                 setWorkers([
                   ...new Set([
                     ...workers,
-                    ...employees
-                      .filter((w) => w.department?.name === e.target.value)
-                      .map((w) => w.id),
+                    ...employees.filter((w) => w.department?.name === e.target.value).map((w) => w.id),
                   ]),
                 ])
               }
             >
               <option value="">Shto departamentin</option>
-              {[
-                ...new Set(
-                  employees.map((w) => w.department?.name).filter(Boolean),
-                ),
-              ].map((d) => (
+              {[...new Set(employees.map((w) => w.department?.name).filter(Boolean))].map((d) => (
                 <option key={d}>{d}</option>
               ))}
             </select>
@@ -271,15 +237,10 @@ function Form({
                     type="checkbox"
                     checked={workers.includes(w.id)}
                     onChange={(e) =>
-                      setWorkers(
-                        e.target.checked
-                          ? [...workers, w.id]
-                          : workers.filter((id) => id !== w.id),
-                      )
+                      setWorkers(e.target.checked ? [...workers, w.id] : workers.filter((id) => id !== w.id))
                     }
                   />{" "}
-                  {w.firstName} {w.lastName} · {w.employeeNumber}{" "}
-                  {sites.find((s) => s.id === w.workplaceId)?.name}
+                  {w.firstName} {w.lastName} · {w.employeeNumber} {sites.find((s) => s.id === w.workplaceId)?.name}
                 </label>
               ))}
             </div>

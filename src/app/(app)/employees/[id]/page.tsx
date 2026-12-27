@@ -1,10 +1,12 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { toast } from "sonner";
 import { TableSkeleton } from "@/components/shared/loading-skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
@@ -18,6 +20,8 @@ import { sq } from "@/lib/i18n/sq";
 type Tab = "overview" | "payments" | "attendance" | "timeoff" | "requests" | "documents" | "messages";
 
 type Employee = {
+  history: { createdAt: string; action: string; from?: string; to?: string; department?: string }[];
+  canManage: boolean;
   id: string;
   employeeNumber: string;
   firstName: string;
@@ -36,11 +40,25 @@ type Employee = {
   timeOffBalances: { type: string; allowance: number; used: number; year: number }[];
 };
 
-type Payment = { id: string; payPeriod: string; paymentDate: string; grossCents: number; netCents: number; status: string };
-type Attendance = { id: string; date: string; status: string; clockIn: string | null; clockOut: string | null; totalMinutes: number | null };
+type Payment = {
+  id: string;
+  payPeriod: string;
+  paymentDate: string;
+  grossCents: number;
+  netCents: number;
+  status: string;
+};
+type Attendance = {
+  id: string;
+  date: string;
+  status: string;
+  clockIn: string | null;
+  clockOut: string | null;
+  totalMinutes: number | null;
+};
 type TimeOff = { id: string; type: string; startDate: string; endDate: string; days: number; status: string };
 type RequestRow = { id: string; title: string; type: string; status: string; createdAt: string };
-type Doc = { id: string; title: string; category: string; createdAt: string };
+type Doc = { fileKey: string; id: string; title: string; category: string; createdAt: string };
 
 export default function EmployeeProfilePage() {
   const params = useParams<{ id: string }>();
@@ -56,8 +74,7 @@ export default function EmployeeProfilePage() {
   const [documents, setDocuments] = useState<Doc[]>([]);
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/employees/${id}`)
+    workspaceFetch(`/api/employees/${id}`)
       .then((r) => r.json())
       .then((j) => {
         if (!j.ok) setError(j.error.message);
@@ -69,32 +86,32 @@ export default function EmployeeProfilePage() {
   useEffect(() => {
     if (!employee) return;
     const q = `employeeId=${id}&take=50`;
-    fetch(`/api/payments?${q}`)
+    workspaceFetch(`/api/payments?${q}`)
       .then((r) => r.json())
       .then((j) => {
         if (j.ok) setPayments(j.data.items);
       });
-    fetch(`/api/attendance?${q}`)
+    workspaceFetch(`/api/attendance?${q}`)
       .then((r) => r.json())
       .then((j) => {
         if (j.ok) setAttendance(j.data.items);
       });
     if (tab === "timeoff") {
-      fetch(`/api/time-off?${q}`)
+      workspaceFetch(`/api/time-off?${q}`)
         .then((r) => r.json())
         .then((j) => {
           if (j.ok) setTimeOff(j.data.items);
         });
     }
     if (tab === "requests") {
-      fetch(`/api/requests?${q}`)
+      workspaceFetch(`/api/requests?${q}`)
         .then((r) => r.json())
         .then((j) => {
           if (j.ok) setRequests(j.data.items);
         });
     }
     if (tab === "documents") {
-      fetch(`/api/documents?${q}`)
+      workspaceFetch(`/api/documents?${q}`)
         .then((r) => r.json())
         .then((j) => {
           if (j.ok) setDocuments(j.data.items);
@@ -116,7 +133,9 @@ export default function EmployeeProfilePage() {
   if (error || !employee) return <EmptyState title={error ?? sq.common.error} />;
 
   const vacation = employee.timeOffBalances.find((b) => b.type === "VACATION");
-  const present = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE" || a.status === "HALF_DAY").length;
+  const present = attendance.filter(
+    (a) => a.status === "PRESENT" || a.status === "LATE" || a.status === "HALF_DAY",
+  ).length;
   const attendancePct = attendance.length ? ((present / attendance.length) * 100).toFixed(1) : "—";
   const paid = payments.filter((p) => p.status === "PAID").reduce((s, p) => s + p.netCents, 0);
 
@@ -137,6 +156,64 @@ export default function EmployeeProfilePage() {
         </div>
       </div>
 
+      <details className="ek-panel mb-5">
+        <summary>Historiku i punësimit dhe kontaktet</summary>
+        {employee.canManage && (
+          <form
+            className="ek-form sm:grid-cols-2 mb-6"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const data = Object.fromEntries(new FormData(e.currentTarget));
+              const res = await workspaceFetch("/api/employees/" + employee.id, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(data),
+              });
+              const j = await res.json();
+              if (!j.ok) return toast.error(j.error.message);
+              const updated = await (await workspaceFetch("/api/employees/" + employee.id)).json();
+              if (updated.ok) setEmployee(updated.data);
+            }}
+          >
+            <label>
+              Pozicioni
+              <input required name="position" defaultValue={employee.position} />
+            </label>
+            <label>
+              Telefoni
+              <input name="phone" defaultValue={employee.phone ?? ""} />
+            </label>
+            <label>
+              Kontakt emergjence
+              <input name="emergencyContactName" defaultValue={employee.emergencyContactName ?? ""} />
+            </label>
+            <label>
+              Telefoni i emergjencës
+              <input name="emergencyContactPhone" defaultValue={employee.emergencyContactPhone ?? ""} />
+            </label>
+            <button className="ek-button">Ruaj profilin</button>
+          </form>
+        )}
+        {employee.history.map((h, i) => (
+          <div className="ek-line" key={i}>
+            <span>{formatDate(h.createdAt)}</span>
+            <b>
+              {h.action === "employee.transferred"
+                ? "Ndryshim organizativ"
+                : h.action === "employee.created"
+                  ? "Profil i krijuar"
+                  : h.action === "employee.deactivated"
+                    ? "Çaktivizim"
+                    : "Përditësim"}
+            </b>
+            {h.department} {h.from && h.from !== h.to ? h.from + " → " + h.to : null}
+          </div>
+        ))}
+        <div className="ek-line">
+          <span>{formatDate(employee.hireDate)}</span>
+          <b>Fillimi i punës</b>
+        </div>
+      </details>
       <Tabs items={tabs} value={tab} onChange={(id) => setTab(id as Tab)} />
 
       {tab === "overview" ? (
@@ -151,20 +228,29 @@ export default function EmployeeProfilePage() {
                 <p className="mt-1 text-[13px] text-[var(--muted)]">
                   {vacation?.allowance ?? 0} {sq.common.allocated} · {vacation?.used ?? 0} {sq.dashboard.used}
                 </p>
-                {vacation ? <div className="mt-3"><Progress value={vacation.used} max={vacation.allowance || 1} /></div> : null}
+                {vacation ? (
+                  <div className="mt-3">
+                    <Progress value={vacation.used} max={vacation.allowance || 1} />
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
             <Card>
               <CardContent className="pt-5">
                 <p className="text-[12px] uppercase tracking-[0.06em] text-[var(--muted)]">{sq.attendance.title}</p>
-                <p className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-[var(--ink)]">{attendancePct}{attendance.length ? "%" : ""}</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-[var(--ink)]">
+                  {attendancePct}
+                  {attendance.length ? "%" : ""}
+                </p>
                 <p className="mt-1 text-[13px] text-[var(--muted)]">{sq.common.thisMonth}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="pt-5">
                 <p className="text-[12px] uppercase tracking-[0.06em] text-[var(--muted)]">{sq.payments.title}</p>
-                <p className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-[var(--ink)]">{formatMoney(paid)}</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-[var(--ink)]">
+                  {formatMoney(paid)}
+                </p>
                 <p className="mt-1 text-[13px] text-[var(--muted)]">{sq.payments.totalPaid}</p>
               </CardContent>
             </Card>
@@ -211,14 +297,26 @@ export default function EmployeeProfilePage() {
         <DataTable
           empty={sq.payments.empty}
           headers={[sq.payments.period, sq.common.date, sq.payments.gross, sq.payments.net, sq.common.status]}
-          rows={payments.map((p) => [p.payPeriod, formatDate(p.paymentDate), formatMoney(p.grossCents), formatMoney(p.netCents), <StatusBadge key={p.id} status={p.status} />])}
+          rows={payments.map((p) => [
+            p.payPeriod,
+            formatDate(p.paymentDate),
+            formatMoney(p.grossCents),
+            formatMoney(p.netCents),
+            <StatusBadge key={p.id} status={p.status} />,
+          ])}
         />
       ) : null}
 
       {tab === "attendance" ? (
         <DataTable
           empty={sq.attendance.empty}
-          headers={[sq.common.date, sq.common.status, sq.attendance.clockIn, sq.attendance.clockOut, sq.attendance.totalHours]}
+          headers={[
+            sq.common.date,
+            sq.common.status,
+            sq.attendance.clockIn,
+            sq.attendance.clockOut,
+            sq.attendance.totalHours,
+          ]}
           rows={attendance.map((a) => [
             formatDate(a.date),
             <StatusBadge key={a.id} status={a.status} />,
@@ -260,13 +358,21 @@ export default function EmployeeProfilePage() {
         <DataTable
           empty={sq.empty.documents}
           headers={[sq.common.name, sq.timeOff.type, sq.common.date]}
-          rows={documents.map((d) => [d.title, d.category, formatDate(d.createdAt)])}
+          rows={documents.map((d) => [
+            d.fileKey ? (
+              <a className="ek-link" href={"/api/files/" + d.fileKey}>
+                {d.title}
+              </a>
+            ) : (
+              d.title
+            ),
+            d.category,
+            formatDate(d.createdAt),
+          ])}
         />
       ) : null}
 
-      {tab === "messages" ? (
-        <EmptyState title={sq.messages.empty} description={sq.messages.write} />
-      ) : null}
+      {tab === "messages" ? <EmptyState title={sq.messages.empty} description={sq.messages.write} /> : null}
       {tab === "messages" ? (
         <div className="mt-4 text-center">
           <Link href="/messages" className="text-sm font-medium text-[var(--primary)]">
@@ -287,15 +393,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-function DataTable({
-  empty,
-  headers,
-  rows,
-}: {
-  empty: string;
-  headers: string[];
-  rows: React.ReactNode[][];
-}) {
+function DataTable({ empty, headers, rows }: { empty: string; headers: string[]; rows: React.ReactNode[][] }) {
   if (rows.length === 0) return <EmptyState title={empty} />;
   return (
     <TableShell>

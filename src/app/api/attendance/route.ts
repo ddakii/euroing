@@ -1,13 +1,12 @@
+import { z } from "zod";
+import { pagination } from "@/lib/api";
+import { withHours } from "@/server/hours";
 import { NextRequest } from "next/server";
-import type { AttendanceStatus } from "@prisma/client";
+import { AttendanceStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { fail, handleError, ok } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
-import {
-  canAccessEmployee,
-  isAdminRole,
-  requirePermission,
-} from "@/lib/auth/permissions";
+import { canAccessEmployee, isAdminRole, requirePermission } from "@/lib/auth/permissions";
 import { attendanceVisibility } from "@/server/scope";
 import { attendanceUpsertSchema } from "@/lib/validations/modules";
 
@@ -20,19 +19,15 @@ export async function GET(request: NextRequest) {
     const { searchParams } = request.nextUrl;
     const employeeId = searchParams.get("employeeId") ?? undefined;
     const status = searchParams.get("status") ?? undefined;
-    const from = searchParams.get("from") ?? undefined;
-    const to = searchParams.get("to") ?? undefined;
-    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const take = Math.min(
-      100,
-      Math.max(1, Number(searchParams.get("take") ?? 20)),
-    );
+    const from = searchParams.get("from") || undefined;
+    const to = searchParams.get("to") || undefined;
+    const { page, take } = pagination(searchParams);
 
     const where = {
       ...attendanceVisibility(user),
       companyId: user.companyId,
       ...(employeeId ? { employeeId } : {}),
-      ...(status ? { status: status as AttendanceStatus } : {}),
+      ...(status ? { status: z.enum(AttendanceStatus).parse(status) } : {}),
       ...(from || to
         ? {
             date: {
@@ -43,6 +38,31 @@ export async function GET(request: NextRequest) {
         : {}),
     };
 
+    if (searchParams.get("overtime") === "1") {
+      requirePermission(user.role, "payments.manage");
+      if (
+        !from ||
+        !to ||
+        !employeeId ||
+        Date.parse(to) < Date.parse(from) ||
+        Date.parse(to) - Date.parse(from) > 31 * 86400000
+      )
+        return fail("Zgjidhni punonjësin dhe muajin.");
+      const records = await db.attendance.findMany({
+        where,
+        select: { employeeId: true, date: true, clockIn: true, clockOut: true, totalMinutes: true },
+      });
+      return ok((await withHours(records, user.companyId, user.timezone)).reduce((sum, r) => sum + r.overtime, 0));
+    }
+    if (searchParams.has("calendar")) {
+      const days = await db.attendance.groupBy({
+        by: ["date", "status"],
+        where,
+        _count: true,
+        orderBy: { date: "asc" },
+      });
+      return ok(days.map((d) => ({ date: d.date, status: d.status, count: d._count })));
+    }
     const [items, total] = await Promise.all([
       db.attendance.findMany({
         where,
@@ -64,7 +84,7 @@ export async function GET(request: NextRequest) {
       db.attendance.count({ where }),
     ]);
 
-    return ok({ items, total, page, take });
+    return ok({ items: await withHours(items, user.companyId, user.timezone), total, page, take });
   } catch (error) {
     return handleError(error);
   }
@@ -74,35 +94,26 @@ export async function POST(request: NextRequest) {
   try {
     const user = await requireUser();
     requirePermission(user.role, "attendance.manage");
-    if (!isAdminRole(user.role) && !user.employeeId)
-      throw new Error("FORBIDDEN");
+    if (!isAdminRole(user.role) && !user.employeeId) throw new Error("FORBIDDEN");
     const body = attendanceUpsertSchema.parse(await request.json());
 
     const employee = await db.employee.findFirst({
       where: { id: body.employeeId, companyId: user.companyId },
     });
     if (!employee) return fail("Punonjësi nuk u gjet.", 404, "NOT_FOUND");
-    if (!canAccessEmployee(user, employee))
-      return fail("Nuk keni të drejtë.", 403, "FORBIDDEN");
+    if (!canAccessEmployee(user, employee)) return fail("Nuk keni të drejtë.", 403, "FORBIDDEN");
 
-    if (!isAdminRole(user.role) && user.employeeId === employee.id)
-      throw new Error("FORBIDDEN");
+    if (!isAdminRole(user.role) && user.employeeId === employee.id) throw new Error("FORBIDDEN");
     const date = startOfDayUtc(new Date(body.date));
     const clockIn = body.clockIn ? new Date(body.clockIn) : null;
     const clockOut = body.clockOut ? new Date(body.clockOut) : null;
     const totalMinutes =
-      clockIn && clockOut
-        ? Math.max(
-            0,
-            Math.round((clockOut.getTime() - clockIn.getTime()) / 60_000),
-          )
-        : null;
+      clockIn && clockOut ? Math.max(0, Math.round((clockOut.getTime() - clockIn.getTime()) / 60_000)) : null;
 
     if (
       !Number.isFinite(+date) ||
       (clockIn && !Number.isFinite(+clockIn)) ||
-      (clockOut &&
-        (!clockIn || !Number.isFinite(+clockOut) || clockOut < clockIn))
+      (clockOut && (!clockIn || !Number.isFinite(+clockOut) || clockOut < clockIn))
     )
       return fail("Kontrolloni datën dhe orarin.");
     return await db.$transaction(async (tx) => {

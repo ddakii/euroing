@@ -1,3 +1,4 @@
+import { pagination } from "@/lib/api";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { fail, handleError, ok } from "@/lib/api";
@@ -12,8 +13,7 @@ export async function GET(request: NextRequest) {
     requirePermission(user.role, "users.manage");
     const { searchParams } = request.nextUrl;
     const q = searchParams.get("q")?.trim() ?? "";
-    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const take = Math.min(100, Math.max(1, Number(searchParams.get("take") ?? 20)));
+    const { page, take } = pagination(searchParams);
 
     const where = {
       companyId: user.companyId,
@@ -47,7 +47,16 @@ export async function GET(request: NextRequest) {
       db.user.count({ where }),
     ]);
 
-    return ok({ items, total, page, take });
+    return ok({
+      items: items.map((item) => ({
+        ...item,
+        editable: item.id !== user.id && (user.role === "SUPER_ADMIN" || item.role !== "SUPER_ADMIN"),
+      })),
+      total,
+      page,
+      take,
+      superAdmin: user.role === "SUPER_ADMIN",
+    });
   } catch (error) {
     return handleError(error);
   }
@@ -59,7 +68,7 @@ export async function PATCH(request: NextRequest) {
     requirePermission(user.role, "users.manage");
     const body = userPatchSchema.parse(await request.json());
 
-    if (body.id === user.id && body.isActive === false) {
+    if (body.id === user.id && (body.isActive === false || (body.role && body.role !== user.role))) {
       return fail("Nuk mund ta çaktivizoni llogarinë tuaj.");
     }
 
@@ -73,6 +82,7 @@ export async function PATCH(request: NextRequest) {
       return fail("Nuk mund ta ndryshoni super administratorin.", 403, "FORBIDDEN");
     }
 
+    if (body.isActive === false) await db.session.deleteMany({ where: { userId: target.id } });
     const updated = await db.user.update({
       where: { id: target.id },
       data: {

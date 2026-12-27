@@ -1,6 +1,8 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
+import { Pagination } from "@/components/work/pagination";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -27,7 +29,8 @@ type Row = {
 
 type Vehicle = { id: string; vehicleNumber: string; licensePlate: string };
 
-const selectClass = "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
+const selectClass =
+  "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
 
 export default function MaintenancePage() {
   const [items, setItems] = useState<Row[]>([]);
@@ -45,32 +48,41 @@ export default function MaintenancePage() {
     mileage: "",
   });
 
-  async function load() {
+  const [due, setDue] = useState("");
+  const [currency, setCurrency] = useState("EUR");
+  const filtered = items.filter((i) => !due || i.dueStatus === due);
+  const [paging, setPaging] = useState({ total: 0, page: 1, take: 100 });
+  async function load(next = 1) {
     setLoading(true);
-    const res = await fetch("/api/maintenance");
+    const res = await workspaceFetch("/api/maintenance?take=100&page=" + next);
     const json = await res.json();
+    if (json.ok) setPaging({ total: json.data.total, page: json.data.page, take: json.data.take });
     if (json.ok) setItems(json.data.items);
     setLoading(false);
   }
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
       .then((j) => {
         const manage = j.ok && ["SUPER_ADMIN", "ADMIN"].includes(j.data.role);
         setCanManage(manage);
+        if (j.ok) setCurrency(j.data.currency);
       });
-    fetch("/api/vehicles?take=100")
+    workspaceFetch("/api/vehicles?take=100")
       .then((r) => r.json())
       .then((j) => {
         if (j.ok) setVehicles(j.data.items);
       });
-    void load();
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/maintenance", {
+    const res = await workspaceFetch("/api/maintenance", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -107,7 +119,7 @@ export default function MaintenancePage() {
           })
           .reduce((s, m) => s + m.costCents, 0);
         return (
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="ek-metrics ek-costs">
             <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow)]">
               <p className="text-[12px] uppercase tracking-[0.06em] text-[var(--muted)]">{sq.maintenance.due}</p>
               <p className="mt-2 text-[28px] font-semibold text-[var(--ink)]">{overdue + upcoming}</p>
@@ -122,7 +134,7 @@ export default function MaintenancePage() {
             </div>
             <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow)]">
               <p className="text-[12px] uppercase tracking-[0.06em] text-[var(--muted)]">{sq.inventory.cost}</p>
-              <p className="mt-2 text-[28px] font-semibold text-[var(--ink)]">{formatMoney(monthCost)}</p>
+              <p className="mt-2 text-[28px] font-semibold text-[var(--ink)]">{formatMoney(monthCost, currency)}</p>
             </div>
           </div>
         );
@@ -134,7 +146,12 @@ export default function MaintenancePage() {
             <form onSubmit={create} className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label>{sq.nav.vehicles}</Label>
-                <select required className={selectClass} value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: e.target.value })}>
+                <select
+                  required
+                  className={selectClass}
+                  value={form.vehicleId}
+                  onChange={(e) => setForm({ ...form, vehicleId: e.target.value })}
+                >
                   <option value="">{sq.common.search}</option>
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -145,11 +162,20 @@ export default function MaintenancePage() {
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.common.date}</Label>
-                <Input type="date" required value={form.serviceDate} onChange={(e) => setForm({ ...form, serviceDate: e.target.value })} />
+                <Input
+                  type="date"
+                  required
+                  value={form.serviceDate}
+                  onChange={(e) => setForm({ ...form, serviceDate: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.timeOff.type}</Label>
-                <Input required value={form.serviceType} onChange={(e) => setForm({ ...form, serviceType: e.target.value })} />
+                <Input
+                  required
+                  value={form.serviceType}
+                  onChange={(e) => setForm({ ...form, serviceType: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.inventory.cost}</Label>
@@ -157,7 +183,11 @@ export default function MaintenancePage() {
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.maintenance.due}</Label>
-                <Input type="date" value={form.nextServiceDate} onChange={(e) => setForm({ ...form, nextServiceDate: e.target.value })} />
+                <Input
+                  type="date"
+                  value={form.nextServiceDate}
+                  onChange={(e) => setForm({ ...form, nextServiceDate: e.target.value })}
+                />
               </div>
               <div className="flex items-end">
                 <Button type="submit">{sq.common.save}</Button>
@@ -167,9 +197,21 @@ export default function MaintenancePage() {
         </Card>
       ) : null}
 
+      <div className="ek-tabs mb-4">
+        {[
+          ["", "Të gjitha"],
+          ["overdue", "Me vonesë"],
+          ["upcoming", "14 ditët e ardhshme"],
+        ].map(([k, v]) => (
+          <button key={k} aria-current={due === k} onClick={() => setDue(k)}>
+            {v}
+          </button>
+        ))}
+      </div>
+      <Pagination {...paging} onChange={load} />
       {loading ? (
         <TableSkeleton />
-      ) : items.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <EmptyState title={sq.maintenance.empty} />
       ) : (
         <TableShell>
@@ -184,19 +226,23 @@ export default function MaintenancePage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((m) => (
+              {filtered.map((m) => (
                 <tr key={m.id}>
                   <td>
                     {m.vehicle.vehicleNumber} · {m.vehicle.licensePlate}
                   </td>
                   <td>{formatDate(m.serviceDate)}</td>
                   <td>{m.serviceType}</td>
-                  <td>{formatMoney(m.costCents)}</td>
+                  <td>{formatMoney(m.costCents, currency)}</td>
                   <td>
                     <div className="flex flex-wrap items-center gap-2">
                       {m.dueStatus === "overdue" ? <StatusBadge status="EXPIRED" /> : null}
                       {m.dueStatus === "upcoming" ? <StatusBadge status="EXPIRING_SOON" /> : null}
-                      {m.nextServiceDate ? <span className="text-xs text-[var(--muted)]">{formatDate(m.nextServiceDate)}</span> : "—"}
+                      {m.nextServiceDate ? (
+                        <span className="text-xs text-[var(--muted)]">{formatDate(m.nextServiceDate)}</span>
+                      ) : (
+                        "—"
+                      )}
                     </div>
                   </td>
                 </tr>

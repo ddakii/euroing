@@ -11,6 +11,7 @@ import { sq } from "@/lib/i18n/sq";
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
+  const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -26,14 +27,15 @@ export function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, remember }),
+        body: JSON.stringify({ company, email, password, remember }),
       });
       const json = await res.json();
       if (!json.ok) {
         setError(json.error.message);
         return;
       }
-      router.push(params.get("next") || "/");
+      const next = params.get("next") ?? "/";
+      router.push(/^\/(?![\\/])/.test(next) ? next : "/");
       router.refresh();
     } catch {
       setError(sq.common.error);
@@ -43,11 +45,19 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-7 shadow-[var(--shadow)] sm:p-8">
+    <form
+      onSubmit={onSubmit}
+      className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-7 shadow-[var(--shadow)] sm:p-8"
+    >
       <h1 className="text-[30px] font-semibold tracking-[-0.03em] text-[var(--ink)]">{sq.auth.welcomeBack}</h1>
       <p className="mt-2 text-sm text-[var(--muted)]">{sq.auth.workspace}</p>
       <div className="mt-7 space-y-5">
         <div className="space-y-2">
+          <details className="mb-4 text-xs">
+            <summary>Një email në disa kompani?</summary>
+            <Label htmlFor="company">Kodi i kompanisë</Label>
+            <Input id="company" value={company} onChange={(e) => setCompany(e.target.value)} />
+          </details>
           <Label htmlFor="email">{sq.auth.email}</Label>
           <Input
             id="email"

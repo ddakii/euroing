@@ -1,5 +1,8 @@
+import { z } from "zod";
+import { pagination } from "@/lib/api";
+import { storeUpload } from "@/server/upload";
 import { NextRequest } from "next/server";
-import type { DocumentOwnerType } from "@prisma/client";
+import { DocumentOwnerType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { handleError, ok } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
@@ -17,12 +20,11 @@ export async function GET(request: NextRequest) {
     const ownerType = searchParams.get("ownerType") ?? undefined;
     const employeeId = searchParams.get("employeeId") ?? undefined;
     const vehicleId = searchParams.get("vehicleId") ?? undefined;
-    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const take = Math.min(100, Math.max(1, Number(searchParams.get("take") ?? 20)));
+    const { page, take } = pagination(searchParams);
 
     const where = {
-      ...documentVisibility(user),
-      ...(ownerType ? { ownerType: ownerType as DocumentOwnerType } : {}),
+      AND: [documentVisibility(user)],
+      ...(ownerType ? { ownerType: z.enum(DocumentOwnerType).parse(ownerType) } : {}),
       ...(employeeId ? { employeeId } : {}),
       ...(vehicleId ? { vehicleId } : {}),
       ...(q
@@ -59,21 +61,41 @@ export async function POST(request: NextRequest) {
   try {
     const user = await requireUser();
     requirePermission(user.role, "documents.manage");
-    const body = documentCreateSchema.parse(await request.json());
+    const form = request.headers.get("content-type")?.startsWith("multipart/form-data")
+      ? await request.formData()
+      : null;
+    const body = documentCreateSchema.parse(form ? Object.fromEntries(form) : await request.json());
+    const file = form?.get("upload");
+    if (
+      body.ownerType === "EMPLOYEE" &&
+      (!body.employeeId ||
+        !(await db.employee.findFirst({ where: { id: body.employeeId, companyId: user.companyId } })))
+    )
+      throw new Error("FORBIDDEN");
+    if (
+      body.ownerType === "VEHICLE" &&
+      (!body.vehicleId || !(await db.vehicle.findFirst({ where: { id: body.vehicleId, companyId: user.companyId } })))
+    )
+      throw new Error("FORBIDDEN");
+    if ((body.ownerType !== "VEHICLE" && body.vehicleId) || (body.ownerType !== "EMPLOYEE" && body.employeeId))
+      throw new Error("FORBIDDEN");
 
-    const created = await db.document.create({
-      data: {
-        companyId: user.companyId,
-        ownerType: body.ownerType,
-        employeeId: body.employeeId,
-        vehicleId: body.vehicleId,
-        title: body.title,
-        category: body.category,
-        fileKey: body.fileKey ?? "",
-        mimeType: body.mimeType ?? "application/octet-stream",
-        sizeBytes: body.sizeBytes ?? 0,
-        uploadedById: user.id,
-      },
+    const created = await db.$transaction(async (tx) => {
+      const stored = file instanceof File ? await storeUpload(tx, user.companyId, file) : null;
+      return tx.document.create({
+        data: {
+          companyId: user.companyId,
+          ownerType: body.ownerType,
+          employeeId: body.employeeId,
+          vehicleId: body.vehicleId,
+          title: body.title,
+          category: body.category,
+          fileKey: stored ? "private/" + stored.id : "",
+          mimeType: file instanceof File ? file.type : "application/octet-stream",
+          sizeBytes: file instanceof File ? file.size : 0,
+          uploadedById: user.id,
+        },
+      });
     });
 
     await writeAudit({

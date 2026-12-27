@@ -1,3 +1,6 @@
+import { withHours } from "@/server/hours";
+import { z } from "zod";
+import { fail } from "@/lib/api";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { handleError, ok } from "@/lib/api";
@@ -15,13 +18,33 @@ export async function GET(request: NextRequest) {
     if (!canFull && !canLimited) throw new Error("FORBIDDEN");
 
     const { searchParams } = request.nextUrl;
-    const fromStr = searchParams.get("from");
-    const toStr = searchParams.get("to");
-    const type = searchParams.get("type") ?? "payments";
+    const fromStr = z.iso.date().nullable().parse(searchParams.get("from"));
+    const toStr = z.iso.date().nullable().parse(searchParams.get("to"));
+    const type = z
+      .enum([
+        "payments",
+        "departments",
+        "availability",
+        "trend",
+        "overtime",
+        "employees",
+        "attendance",
+        "absence",
+        "vacation",
+        "inventory",
+        "inventoryUsage",
+        "compliance",
+        "vehicleMaintenance",
+        "maintenanceCosts",
+      ])
+      .parse(searchParams.get("type") ?? "payments");
 
     const now = new Date();
-    const from = fromStr ? startOfDayUtc(new Date(fromStr)) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const to = toStr ? startOfDayUtc(new Date(toStr)) : now;
+    const from = fromStr
+      ? startOfDayUtc(new Date(fromStr))
+      : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const to = toStr ? new Date(Date.parse(toStr) + 86399999) : now;
+    if (to < from) return fail("Kontrolloni intervalin e datave.", 422);
     const companyId = user.companyId;
     const empWhere = employeeVisibility(user);
     const payWhere = paymentVisibility(user);
@@ -48,7 +71,11 @@ export async function GET(request: NextRequest) {
       db.employee.count({ where: { ...empWhere, status: "ON_LEAVE" } }),
       db.attendance.groupBy({
         by: ["status"],
-        where: { companyId, date: { gte: from, lte: to }, ...(user.role === "EMPLOYEE" || user.role === "MANAGER" ? { employee: empWhere } : {}) },
+        where: {
+          companyId,
+          date: { gte: from, lte: to },
+          ...(user.role === "EMPLOYEE" || user.role === "MANAGER" ? { employee: empWhere } : {}),
+        },
         _count: true,
       }),
       db.timeOffRequest.findMany({
@@ -123,7 +150,9 @@ export async function GET(request: NextRequest) {
       compliance: {
         expired: complianceRows.filter((v) => Object.values(v.compliance).includes("EXPIRED")).length,
         expiring: complianceRows.filter((v) => Object.values(v.compliance).includes("EXPIRING_SOON")).length,
-        valid: complianceRows.filter((v) => !Object.values(v.compliance).some((s) => s === "EXPIRED" || s === "EXPIRING_SOON")).length,
+        valid: complianceRows.filter(
+          (v) => !Object.values(v.compliance).some((s) => s === "EXPIRED" || s === "EXPIRING_SOON"),
+        ).length,
       },
       maintenance: {
         count: maintenances.length,
@@ -132,7 +161,63 @@ export async function GET(request: NextRequest) {
     };
 
     let rows: Record<string, string | number | null>[] = [];
-    if (type === "employees") {
+    if (type === "departments" || type === "availability") {
+      const people = await db.employee.findMany({
+        where: empWhere,
+        select: {
+          firstName: true,
+          lastName: true,
+          department: { select: { name: true } },
+          payments: {
+            where: { companyId, status: "PAID", paymentDate: { gte: from, lte: to } },
+            select: { grossCents: true },
+          },
+          shifts: { where: { date: { gte: from, lte: to } }, select: { kind: true } },
+          timeOffRequests: {
+            where: { companyId, status: "APPROVED", startDate: { lte: to }, endDate: { gte: from } },
+            select: { startDate: true, endDate: true },
+          },
+          tasks: { where: { due: { gte: from, lte: to } }, select: { stage: true } },
+          attendance: { where: { companyId, date: { gte: from, lte: to } }, select: { totalMinutes: true } },
+        },
+      });
+      if (type === "availability") {
+        rows = people.map((e) => ({
+          employee: e.firstName + " " + e.lastName,
+          department: e.department?.name ?? "—",
+          shifts: e.shifts.filter((s) => s.kind === "SHIFT").length,
+          available: e.shifts.filter((s) => s.kind === "AVAILABLE").length,
+          unavailable: e.shifts.filter((s) => s.kind === "UNAVAILABLE").length,
+          leaveDays: e.timeOffRequests.reduce(
+            (sum, l) => sum + 1 + Math.floor((Math.min(+to, +l.endDate) - Math.max(+from, +l.startDate)) / 86400000),
+            0,
+          ),
+        }));
+      } else {
+        const groups = new Map<
+          string,
+          { department: string; staff: number; minutes: number; tasks: number; completed: number; grossCents: number }
+        >();
+        for (const e of people) {
+          const department = e.department?.name ?? "—";
+          const g = groups.get(department) ?? {
+            department,
+            staff: 0,
+            minutes: 0,
+            tasks: 0,
+            completed: 0,
+            grossCents: 0,
+          };
+          g.staff++;
+          g.tasks += e.tasks.length;
+          g.completed += e.tasks.filter((t) => t.stage === "DONE").length;
+          g.grossCents += e.payments.reduce((s, p) => s + p.grossCents, 0);
+          g.minutes += e.attendance.reduce((s, a) => s + (a.totalMinutes ?? 0), 0);
+          groups.set(department, g);
+        }
+        rows = [...groups.values()];
+      }
+    } else if (type === "employees") {
       const list = await db.employee.findMany({
         where: empWhere,
         include: { department: true },
@@ -145,7 +230,7 @@ export async function GET(request: NextRequest) {
         department: e.department?.name ?? "",
         status: e.status,
       }));
-    } else if (type === "attendance" || type === "absence") {
+    } else if (type === "attendance" || type === "absence" || type === "overtime" || type === "trend") {
       const list = await db.attendance.findMany({
         where: {
           companyId,
@@ -155,15 +240,36 @@ export async function GET(request: NextRequest) {
         },
         include: { employee: { select: { firstName: true, lastName: true, employeeNumber: true } } },
         orderBy: { date: "desc" },
-        take: 500,
       });
-      rows = list.map((a) => ({
-        date: a.date.toISOString().slice(0, 10),
-        employee: `${a.employee.firstName} ${a.employee.lastName}`,
-        number: a.employee.employeeNumber,
-        status: a.status,
-        minutes: a.totalMinutes ?? 0,
-      }));
+      const records = await withHours(list, companyId, user.timezone);
+      if (type === "trend") {
+        const days = new Map<
+          string,
+          { date: string; present: number; absent: number; late: number; overtime: number }
+        >();
+        for (const a of records) {
+          const date = a.date.toISOString().slice(0, 10);
+          const row = days.get(date) ?? { date, present: 0, absent: 0, late: 0, overtime: 0 };
+          if (["PRESENT", "LATE", "HALF_DAY"].includes(a.status)) row.present++;
+          if (a.status === "ABSENT") row.absent++;
+          if (a.status === "LATE" || a.late > 0) row.late++;
+          row.overtime += a.overtime;
+          days.set(date, row);
+        }
+        rows = [...days.values()].reverse();
+      } else
+        rows = records
+          .filter((a) => type !== "overtime" || a.overtime > 0)
+          .map((a) => ({
+            date: a.date.toISOString().slice(0, 10),
+            employee: `${a.employee.firstName} ${a.employee.lastName}`,
+            number: a.employee.employeeNumber,
+            status: a.status,
+            minutes: a.totalMinutes ?? 0,
+            overtime: a.overtime,
+            lateMinutes: a.late,
+            earlyMinutes: a.early,
+          }));
     } else if (type === "vacation") {
       rows = timeOff.map((t) => ({
         employee: `${t.employee.firstName} ${t.employee.lastName}`,
@@ -179,6 +285,9 @@ export async function GET(request: NextRequest) {
         period: p.payPeriod,
         date: p.paymentDate.toISOString().slice(0, 10),
         grossCents: p.grossCents,
+        bonusCents: p.bonusCents,
+        deductionCents: p.deductionCents,
+        overtime: p.overtimeMinutes,
         netCents: p.netCents,
         status: p.status,
       }));

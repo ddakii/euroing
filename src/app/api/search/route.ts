@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
       hasPermission(user.role, "employees.view")
         ? db.employee.findMany({
             where: {
-              ...employeeVisibility(user),
+              AND: [employeeVisibility(user)],
               OR: [{ firstName: contains }, { lastName: contains }, { employeeNumber: contains }, { phone: contains }],
             },
             select: { id: true, firstName: true, lastName: true, employeeNumber: true, position: true },

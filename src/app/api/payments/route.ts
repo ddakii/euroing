@@ -1,5 +1,8 @@
+import { z } from "zod";
+import { pagination } from "@/lib/api";
+import { payroll } from "@/lib/work";
 import { NextRequest } from "next/server";
-import type { PaymentStatus } from "@prisma/client";
+import { PaymentStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { fail, handleError, ok } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
@@ -17,20 +20,19 @@ export async function GET(request: NextRequest) {
     const { searchParams } = request.nextUrl;
     const employeeId = searchParams.get("employeeId") ?? undefined;
     const status = searchParams.get("status") ?? undefined;
-    const from = searchParams.get("from") ?? undefined;
-    const to = searchParams.get("to") ?? undefined;
-    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const take = Math.min(100, Math.max(1, Number(searchParams.get("take") ?? 20)));
+    const from = searchParams.get("from") || undefined;
+    const to = searchParams.get("to") || undefined;
+    const { page, take } = pagination(searchParams);
 
     const where = {
-      ...paymentVisibility(user),
+      AND: [paymentVisibility(user)],
       ...(employeeId ? { employeeId } : {}),
-      ...(status ? { status: status as PaymentStatus } : {}),
+      ...(status ? { status: z.enum(PaymentStatus).parse(status) } : {}),
       ...(from || to
         ? {
             paymentDate: {
               ...(from ? { gte: startOfDayUtc(new Date(from)) } : {}),
-              ...(to ? { lte: startOfDayUtc(new Date(to)) } : {}),
+              ...(to ? { lte: new Date(Date.parse(to) + 86399999) } : {}),
             },
           }
         : {}),
@@ -47,6 +49,28 @@ export async function GET(request: NextRequest) {
       db.payment.count({ where }),
     ]);
 
+    if (searchParams.get("summary") === "1") {
+      const now = new Date();
+      const month = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+      const sum = async (status: "PAID" | "PENDING", offset?: number) =>
+        (
+          await db.payment.aggregate({
+            where: {
+              ...where,
+              status,
+              ...(offset === undefined ? {} : { paymentDate: { gte: month(offset), lt: month(offset + 1) } }),
+            },
+            _sum: { netCents: true },
+          })
+        )._sum.netCents ?? 0;
+      const [paid, pending, current, last] = await Promise.all([
+        sum("PAID"),
+        sum("PENDING"),
+        sum("PAID", 0),
+        sum("PAID", -1),
+      ]);
+      return ok({ items, total, page, take, summary: { paid, pending, current, last } });
+    }
     return ok({ items, total, page, take });
   } catch (error) {
     return handleError(error);
@@ -67,7 +91,12 @@ export async function POST(request: NextRequest) {
     if (!canAccessEmployee(user, employee)) return fail("Nuk keni të drejtë.", 403, "FORBIDDEN");
 
     const deduction = body.deductionCents ?? 0;
-    const netCents = body.netCents ?? body.grossCents - deduction;
+    const rate =
+      body.overtimeRateCents ??
+      (await db.company.findUniqueOrThrow({ where: { id: user.companyId } })).overtimeRateCents;
+    const { net: netCents, gross } = payroll(body.grossCents, body.bonusCents, body.overtimeMinutes, rate, deduction);
+    if (deduction < 0 || netCents < 0 || (body.netCents !== undefined && body.netCents !== netCents))
+      return fail("Kontrolloni zbritjet dhe pagën neto.", 422);
 
     const created = await db.payment.create({
       data: {
@@ -75,7 +104,11 @@ export async function POST(request: NextRequest) {
         employeeId: employee.id,
         payPeriod: body.payPeriod,
         paymentDate: new Date(body.paymentDate),
-        grossCents: body.grossCents,
+        grossCents: gross,
+        baseCents: body.grossCents,
+        bonusCents: body.bonusCents,
+        overtimeMinutes: body.overtimeMinutes,
+        overtimeRateCents: rate,
         deductionCents: deduction,
         netCents,
         status: body.status ?? "PENDING",

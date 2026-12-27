@@ -26,6 +26,8 @@ export async function PATCH(request: NextRequest) {
     const updated = await db.company.update({
       where: { id: user.companyId },
       data: {
+        dailyMinutes: body.dailyMinutes,
+        overtimeRateCents: body.overtimeRateCents,
         name: body.name,
         address: body.address,
         phone: body.phone,

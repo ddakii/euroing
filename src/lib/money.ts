@@ -1,4 +1,4 @@
-export function formatMoney(cents: number, currency = "EUR", locale = "sq-AL") {
+export function formatMoney(cents: number, currency = "EUR", locale = "de-DE") {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,

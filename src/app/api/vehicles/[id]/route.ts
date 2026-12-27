@@ -52,6 +52,11 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     requirePermission(user.role, "vehicles.manage");
     const { id } = await ctx.params;
     const body = vehicleUpdateSchema.parse(await request.json());
+    if (
+      body.departmentId &&
+      !(await db.department.findFirst({ where: { id: body.departmentId, companyId: user.companyId } }))
+    )
+      throw new Error("FORBIDDEN");
 
     const existing = await db.vehicle.findFirst({ where: { id, companyId: user.companyId } });
     if (!existing) return fail("Nuk u gjet.", 404, "NOT_FOUND");
@@ -89,5 +94,53 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     return ok(updated);
   } catch (error) {
     return handleError(error);
+  }
+}
+
+import { z } from "zod";
+export async function POST(request: Request, ctx: Ctx) {
+  try {
+    const { id } = await ctx.params;
+    const { role, companyId, id: userId } = await requireUser();
+    requirePermission(role, "vehicles.manage");
+    const { employeeId } = z.object({ employeeId: z.string().max(100) }).parse(await request.json());
+    return await db.$transaction(
+      async (tx) => {
+        const vehicle = await tx.vehicle.findFirst({ where: { id, companyId } });
+        if (!vehicle) throw new Error("NOT_FOUND");
+        if (employeeId) {
+          if (vehicle.status !== "ACTIVE") return fail("Automjeti nuk është aktiv.", 409);
+          const employee = await tx.employee.findFirst({ where: { companyId, id: employeeId, status: "ACTIVE" } });
+          if (!employee) throw new Error("NOT_FOUND");
+          if (
+            await tx.vehicleAssignment.findFirst({
+              where: { companyId, endDate: null, employeeId, vehicleId: { not: id } },
+            })
+          )
+            return fail("Ky punonjës ka një automjet tjetër aktiv.", 409);
+        }
+        const now = new Date();
+        await tx.vehicleAssignment.updateMany({
+          where: { companyId, vehicleId: id, endDate: null },
+          data: { endDate: now },
+        });
+        if (employeeId)
+          await tx.vehicleAssignment.create({ data: { companyId, vehicleId: id, employeeId, startDate: now } });
+        await tx.auditLog.create({
+          data: {
+            companyId,
+            userId,
+            entity: "Vehicle",
+            entityId: id,
+            action: "vehicle.assignment",
+            metadata: { employeeId },
+          },
+        });
+        return ok({ employeeId });
+      },
+      { isolationLevel: "Serializable" },
+    );
+  } catch (e) {
+    return handleError(e);
   }
 }

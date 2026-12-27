@@ -11,15 +11,7 @@ import { cn } from "@/lib/utils";
 import { sq } from "@/lib/i18n/sq";
 import type { Role } from "@prisma/client";
 
-export function Sidebar({
-  role,
-  name,
-  position,
-}: {
-  role: Role;
-  name: string;
-  position: string;
-}) {
+export function Sidebar({ role, name, position }: { role: Role; name: string; position: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const items = visibleNav(role);
@@ -43,11 +35,16 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "sticky top-0 hidden h-screen shrink-0 flex-col bg-[var(--primary)] text-white/80 transition-[width] duration-300 lg:flex",
-        collapsed ? "w-[84px]" : "w-[272px]",
+        "sticky top-0 hidden h-screen shrink-0 flex-col bg-[#102f2b] text-white/80 transition-[width] duration-300 lg:flex",
+        collapsed ? "w-[84px]" : "w-[244px]",
       )}
     >
-      <div className={cn("flex items-center border-b border-white/8 px-4 py-5", collapsed ? "justify-center" : "justify-between")}>
+      <div
+        className={cn(
+          "flex items-center border-b border-white/8 px-4 py-5",
+          collapsed ? "flex-col gap-2" : "justify-between",
+        )}
+      >
         <Link href="/" className={cn("block", collapsed ? "w-10" : "w-[148px]")}>
           {collapsed ? <Logo width={40} mark onDark priority /> : <Logo width={148} onDark priority />}
         </Link>
@@ -62,7 +59,9 @@ export function Sidebar({
       </div>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
         <NavGroup title={sq.nav.operations} collapsed={collapsed} items={main} pathname={pathname} />
-        {admin.length > 0 ? <NavGroup title={sq.nav.administration} collapsed={collapsed} items={admin} pathname={pathname} /> : null}
+        {admin.length > 0 ? (
+          <NavGroup title={sq.nav.administration} collapsed={collapsed} items={admin} pathname={pathname} />
+        ) : null}
       </nav>
       <div className="border-t border-white/8 p-3">
         <div className={cn("mb-3 flex items-center gap-3", collapsed && "justify-center")}>
@@ -114,14 +113,17 @@ function NavGroup({
             <Link
               key={`${item.href}-${item.label}`}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               title={item.label}
               className={cn(
-                "relative flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14px] transition-colors",
+                "relative flex items-center gap-3 rounded-[10px] px-3 py-2 text-[13px] transition-colors",
                 collapsed && "justify-center px-0",
-                active ? "bg-white/10 text-white" : "hover:bg-white/6 hover:text-white",
+                active ? "bg-[#abf4cd] text-[#103c37] font-bold" : "hover:bg-white/6 hover:text-white",
               )}
             >
-              {active ? <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-white" /> : null}
+              {active ? (
+                <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-[var(--primary)]" />
+              ) : null}
               <Icon className="h-4 w-4 shrink-0" />
               {!collapsed ? item.label : null}
             </Link>

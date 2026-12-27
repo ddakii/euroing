@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -26,11 +27,15 @@ export default function AuditLogsPage() {
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
 
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   async function load(next = 1) {
     setLoading(true);
     const params = new URLSearchParams({ page: String(next) });
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
     if (q) params.set("q", q);
-    const res = await fetch(`/api/audit-logs?${params}`);
+    const res = await workspaceFetch(`/api/audit-logs?${params}`);
     const json = await res.json();
     if (json.ok) {
       setItems(json.data.items);
@@ -40,7 +45,10 @@ export default function AuditLogsPage() {
   }
 
   useEffect(() => {
-    void load(1);
+    const timer = setTimeout(() => {
+      void load(1);
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -48,13 +56,16 @@ export default function AuditLogsPage() {
     <div>
       <PageHeader title={sq.nav.audit} description={`${total} veprime`} />
       <form
-        className="mb-4"
+        className="mb-4 flex flex-wrap gap-3 [&>input]:flex-1 [&>input]:min-w-40"
         onSubmit={(e) => {
           e.preventDefault();
           setPage(1);
           void load(1);
         }}
       >
+        <Input aria-label="Nga" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <Input type="date" aria-label="Deri" value={to} onChange={(e) => setTo(e.target.value)} />
+        <Button type="submit">Filtro</Button>
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={sq.common.search} />
       </form>
       {loading ? (
@@ -78,7 +89,9 @@ export default function AuditLogsPage() {
                   <tr key={r.id}>
                     <td>{formatDateTime(r.createdAt)}</td>
                     <td>
-                      {r.user?.employee ? `${r.user.employee.firstName} ${r.user.employee.lastName}` : r.user?.email ?? "—"}
+                      {r.user?.employee
+                        ? `${r.user.employee.firstName} ${r.user.employee.lastName}`
+                        : (r.user?.email ?? "—")}
                     </td>
                     <td>{r.action}</td>
                     <td>
@@ -90,10 +103,28 @@ export default function AuditLogsPage() {
             </table>
           </TableShell>
           <div className="mt-4 flex justify-end gap-2">
-            <Button variant="outline" size="sm" disabled={page === 1} onClick={() => { const n = page - 1; setPage(n); void load(n); }}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === 1}
+              onClick={() => {
+                const n = page - 1;
+                setPage(n);
+                void load(n);
+              }}
+            >
               Para
             </Button>
-            <Button variant="outline" size="sm" disabled={page * 20 >= total} onClick={() => { const n = page + 1; setPage(n); void load(n); }}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page * 20 >= total}
+              onClick={() => {
+                const n = page + 1;
+                setPage(n);
+                void load(n);
+              }}
+            >
               Tjetra
             </Button>
           </div>

@@ -3,7 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { fail, handleError } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
-import { documentVisibility } from "@/server/scope";
+import {
+  employeeVisibility,
+  documentVisibility,
+  paymentVisibility,
+  timeOffVisibility,
+  requestVisibility,
+} from "@/server/scope";
 import { readStoredFile } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ key: string[] }> };
@@ -30,39 +36,57 @@ export async function GET(_request: NextRequest, ctx: Ctx) {
         select: { id: true, mimeType: true },
       })) ??
       (await db.vehicleDocument.findFirst({
-        where: { companyId: user.companyId, fileKey },
+        where: { companyId: user.companyId, id: user.role === "EMPLOYEE" ? "__none__" : undefined, fileKey },
         select: { id: true },
       })) ??
       (await db.timeOffRequest.findFirst({
-        where: { companyId: user.companyId, attachmentKey: fileKey },
+        where: { ...timeOffVisibility(user), attachmentKey: fileKey },
         select: { id: true },
       })) ??
       (await db.generalRequest.findFirst({
-        where: { companyId: user.companyId, attachmentKey: fileKey },
+        where: { ...requestVisibility(user), attachmentKey: fileKey },
         select: { id: true },
       })) ??
       (await db.payment.findFirst({
-        where: { companyId: user.companyId, statementKey: fileKey },
+        where: { ...paymentVisibility(user), statementKey: fileKey },
         select: { id: true },
       })) ??
       (await db.vehicleMaintenance.findFirst({
-        where: { companyId: user.companyId, invoiceKey: fileKey },
+        where: {
+          companyId: user.companyId,
+          id: user.role === "EMPLOYEE" ? "__none__" : undefined,
+          invoiceKey: fileKey,
+        },
         select: { id: true },
       }));
 
-    if (!allowed) return fail("Nuk u gjet.", 404, "NOT_FOUND");
+    const taskFile =
+      !allowed &&
+      key.length === 2 &&
+      key[0] === "private" &&
+      (await db.taskComment.findFirst({
+        where: { attachmentId: key[1], task: { employee: employeeVisibility(user) } },
+      }));
+    if (!allowed && !taskFile) return fail("Nuk u gjet.", 404, "NOT_FOUND");
 
-    const buffer = await readStoredFile(fileKey);
+    const stored = fileKey.startsWith("private/")
+      ? await db.privateFile.findFirst({ where: { id: key[1], companyId: user.companyId } })
+      : null;
+    if (fileKey.startsWith("private/") && !stored) throw new Error("NOT_FOUND");
+    const buffer = stored?.content ?? (await readStoredFile(fileKey));
     const ext = path.extname(fileKey).toLowerCase();
     const mime =
-      ("mimeType" in allowed && typeof allowed.mimeType === "string" && allowed.mimeType) ||
+      stored?.mime ||
+      (allowed && "mimeType" in allowed && typeof allowed.mimeType === "string" && allowed.mimeType) ||
       MIME[ext] ||
       "application/octet-stream";
 
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": mime,
-        "Content-Disposition": `inline; filename="${path.basename(fileKey)}"`,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition":
+          "attachment; filename*=UTF-8''" + encodeURIComponent(stored?.name ?? path.basename(fileKey)),
         "Cache-Control": "private, no-store",
       },
     });

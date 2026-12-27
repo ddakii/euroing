@@ -1,7 +1,9 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Pagination } from "@/components/work/pagination";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -24,7 +26,8 @@ type Row = {
   employee: { firstName: string; lastName: string };
 };
 
-const selectClass = "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
+const selectClass =
+  "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
 
 export default function RequestsPage() {
   const [items, setItems] = useState<Row[]>([]);
@@ -37,21 +40,28 @@ export default function RequestsPage() {
     priority: "MEDIUM",
   });
 
-  async function load() {
+  const [filter, setFilter] = useState("");
+  const [paging, setPaging] = useState({ total: 0, page: 1, take: 100 });
+  async function load(next = 1) {
     setLoading(true);
-    const res = await fetch("/api/requests");
+    const res = await workspaceFetch("/api/requests?status=" + filter + "&page=" + next + "&take=100");
     const json = await res.json();
+    if (json.ok) setPaging({ total: json.data.total, page: json.data.page, take: json.data.take });
     if (json.ok) setItems(json.data.items);
     setLoading(false);
   }
 
   useEffect(() => {
-    void load();
-  }, []);
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/requests", {
+    const res = await workspaceFetch("/api/requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
@@ -77,7 +87,11 @@ export default function RequestsPage() {
             <form onSubmit={create} className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{sq.timeOff.type}</Label>
-                <select className={selectClass} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+                <select
+                  className={selectClass}
+                  value={form.type}
+                  onChange={(e) => setForm({ ...form, type: e.target.value })}
+                >
                   <option value="EQUIPMENT">{sq.requests.EQUIPMENT}</option>
                   <option value="INVENTORY">{sq.requests.INVENTORY}</option>
                   <option value="SCHEDULE">{sq.requests.SCHEDULE}</option>
@@ -88,8 +102,12 @@ export default function RequestsPage() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label>{sq.common.status}</Label>
-                <select className={selectClass} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+                <Label>Prioriteti</Label>
+                <select
+                  className={selectClass}
+                  value={form.priority}
+                  onChange={(e) => setForm({ ...form, priority: e.target.value })}
+                >
                   <option value="LOW">{sq.status.LOW}</option>
                   <option value="MEDIUM">{sq.status.MEDIUM}</option>
                   <option value="HIGH">{sq.status.HIGH}</option>
@@ -115,6 +133,17 @@ export default function RequestsPage() {
         </Card>
       ) : null}
 
+      <div className="ek-tabs mb-4">
+        <button aria-current={!filter} onClick={() => setFilter("")}>
+          Të gjitha
+        </button>
+        {(["OPEN", "IN_REVIEW", "APPROVED", "REJECTED", "COMPLETED", "CANCELLED"] as const).map((k) => (
+          <button key={k} aria-current={filter === k} onClick={() => setFilter(k)}>
+            {sq.status[k]}
+          </button>
+        ))}
+      </div>
+      <Pagination {...paging} onChange={load} />
       {loading ? (
         <TableSkeleton />
       ) : items.length === 0 ? (

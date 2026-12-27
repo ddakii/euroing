@@ -1,3 +1,4 @@
+import { employeeVisibility } from "./scope";
 import { db } from "@/lib/db";
 import type { AuthUser } from "@/lib/auth/session";
 import { isAdminRole } from "@/lib/auth/permissions";
@@ -11,13 +12,10 @@ export async function getDashboardData(user: AuthUser) {
   const now = new Date();
   const horizon = soon(30);
 
-  const employeeWhere =
-    user.role === "EMPLOYEE"
-      ? { companyId, id: user.employeeId ?? "__none__" }
-      : user.role === "MANAGER"
-        ? { companyId, OR: [{ id: user.employeeId ?? "__none__" }, { managerId: user.employeeId }] }
-        : { companyId };
-
+  const employeeWhere = employeeVisibility(user);
+  const department = user.employeeId
+    ? await db.employee.findFirst({ where: { id: user.employeeId, companyId }, select: { departmentId: true } })
+    : null;
   const [
     totalEmployees,
     activeEmployees,
@@ -45,19 +43,19 @@ export async function getDashboardData(user: AuthUser) {
     db.employee.count({ where: { ...employeeWhere, status: "ACTIVE" } }),
     db.employee.count({ where: { ...employeeWhere, status: "ON_LEAVE" } }),
     db.timeOffRequest.count({
-      where: { companyId, status: "PENDING", ...(user.role === "EMPLOYEE" ? { employeeId: user.employeeId ?? "" } : {}) },
+      where: { companyId, status: "PENDING", employee: employeeWhere },
     }),
     db.generalRequest.count({
       where: {
         companyId,
         status: { in: ["OPEN", "IN_REVIEW"] },
-        ...(user.role === "EMPLOYEE" ? { employeeId: user.employeeId ?? "" } : {}),
+        employee: employeeWhere,
       },
     }),
     user.role === "EMPLOYEE"
       ? Promise.resolve(0)
       : db.generalRequest.count({
-          where: { companyId, type: "INVENTORY", status: { in: ["OPEN", "IN_REVIEW"] } },
+          where: { companyId, employee: employeeWhere, type: "INVENTORY", status: { in: ["OPEN", "IN_REVIEW"] } },
         }),
     user.role === "EMPLOYEE" ? Promise.resolve(0) : db.vehicle.count({ where: { companyId } }),
     user.role === "EMPLOYEE"
@@ -72,7 +70,7 @@ export async function getDashboardData(user: AuthUser) {
     db.payment.findMany({
       where: {
         companyId,
-        ...(user.role === "EMPLOYEE" ? { employeeId: user.employeeId ?? "" } : {}),
+        employee: employeeWhere,
       },
       include: { employee: { select: { firstName: true, lastName: true } } },
       orderBy: { paymentDate: "desc" },
@@ -81,7 +79,7 @@ export async function getDashboardData(user: AuthUser) {
     db.generalRequest.findMany({
       where: {
         companyId,
-        ...(user.role === "EMPLOYEE" ? { employeeId: user.employeeId ?? "" } : {}),
+        employee: employeeWhere,
       },
       include: { employee: { select: { firstName: true, lastName: true } } },
       orderBy: { createdAt: "desc" },
@@ -90,6 +88,21 @@ export async function getDashboardData(user: AuthUser) {
     db.announcement.findMany({
       where: {
         companyId,
+        ...(isAdminRole(user.role)
+          ? {}
+          : {
+              AND: [
+                {
+                  OR: [
+                    { audience: "EVERYONE" },
+                    { audience: "EMPLOYEES" },
+                    ...(department?.departmentId
+                      ? [{ audience: "DEPARTMENT" as const, departmentId: department.departmentId }]
+                      : []),
+                  ],
+                },
+              ],
+            }),
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       orderBy: { createdAt: "desc" },
@@ -115,14 +128,14 @@ export async function getDashboardData(user: AuthUser) {
       : db.vehicle.count({
           where: { companyId, inspectionExpiresAt: { lte: horizon, gte: now } },
         }),
-    user.role === "EMPLOYEE" ? Promise.resolve([]) : getAttendanceSeries(companyId),
-    user.role === "EMPLOYEE" ? Promise.resolve([]) : getPayrollSeries(companyId),
-    user.role === "EMPLOYEE" ? Promise.resolve([]) : getTimeOffSeries(companyId),
+    user.role === "EMPLOYEE" ? Promise.resolve([]) : getAttendanceSeries(companyId, employeeWhere),
+    user.role === "EMPLOYEE" ? Promise.resolve([]) : getPayrollSeries(companyId, employeeWhere),
+    user.role === "EMPLOYEE" ? Promise.resolve([]) : getTimeOffSeries(companyId, employeeWhere),
     user.role === "EMPLOYEE" ? Promise.resolve([]) : getInventorySeries(companyId),
     user.role === "EMPLOYEE" ? Promise.resolve([]) : getMaintenanceSeries(companyId),
   ]);
 
-  const attention = user.role === "EMPLOYEE" ? [] : await getAttention(companyId);
+  const attention = user.role === "EMPLOYEE" ? [] : await getAttention(companyId, employeeWhere);
   const vehiclesAttention = attention.filter((a) => a.kind === "vehicle").length;
 
   return {
@@ -157,7 +170,7 @@ export async function getDashboardData(user: AuthUser) {
   };
 }
 
-async function getAttention(companyId: string) {
+async function getAttention(companyId: string, employee: ReturnType<typeof employeeVisibility>) {
   const now = new Date();
   const soonDate = new Date(Date.now() + 7 * 86_400_000);
   const [vehicles, lowItems, pendingLeave] = await Promise.all([
@@ -177,7 +190,7 @@ async function getAttention(companyId: string) {
       take: 40,
     }),
     db.timeOffRequest.findMany({
-      where: { companyId, status: "PENDING" },
+      where: { companyId, employee, status: "PENDING" },
       include: { employee: true },
       take: 8,
     }),
@@ -185,7 +198,13 @@ async function getAttention(companyId: string) {
 
   const items = [
     ...vehicles.flatMap((v) => {
-      const rows: { kind: "vehicle"; title: string; detail: string; href: string; severity: "URGENT" | "HIGH" | "MEDIUM" | "LOW" }[] = [];
+      const rows: {
+        kind: "vehicle";
+        title: string;
+        detail: string;
+        href: string;
+        severity: "URGENT" | "HIGH" | "MEDIUM" | "LOW";
+      }[] = [];
       if (v.registrationExpiresAt && v.registrationExpiresAt <= soonDate) {
         const expired = v.registrationExpiresAt < now;
         rows.push({
@@ -240,12 +259,12 @@ async function getAttention(companyId: string) {
   return items.slice(0, 12);
 }
 
-async function getAttendanceSeries(companyId: string) {
+async function getAttendanceSeries(companyId: string, employee: ReturnType<typeof employeeVisibility>) {
   const from = new Date();
   from.setUTCDate(from.getUTCDate() - 13);
   const rows = await db.attendance.groupBy({
     by: ["date", "status"],
-    where: { companyId, date: { gte: from } },
+    where: { companyId, employee, date: { gte: from } },
     _count: true,
   });
   const map = new Map<string, { date: string; present: number; absent: number }>();
@@ -259,11 +278,11 @@ async function getAttendanceSeries(companyId: string) {
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-async function getPayrollSeries(companyId: string) {
+async function getPayrollSeries(companyId: string, employee: ReturnType<typeof employeeVisibility>) {
   const from = new Date();
   from.setUTCMonth(from.getUTCMonth() - 5);
   const rows = await db.payment.findMany({
-    where: { companyId, status: "PAID", paymentDate: { gte: from } },
+    where: { companyId, employee, status: "PAID", paymentDate: { gte: from } },
     select: { paymentDate: true, netCents: true },
   });
   const map = new Map<string, number>();
@@ -274,10 +293,10 @@ async function getPayrollSeries(companyId: string) {
   return [...map.entries()].map(([month, netCents]) => ({ month, netCents }));
 }
 
-async function getTimeOffSeries(companyId: string) {
+async function getTimeOffSeries(companyId: string, employee: ReturnType<typeof employeeVisibility>) {
   const rows = await db.timeOffRequest.groupBy({
     by: ["type"],
-    where: { companyId, status: "APPROVED" },
+    where: { companyId, employee, status: "APPROVED" },
     _sum: { days: true },
   });
   return rows.map((r) => ({ type: r.type, days: r._sum.days ?? 0 }));

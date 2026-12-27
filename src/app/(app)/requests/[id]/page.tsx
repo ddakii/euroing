@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -20,6 +21,7 @@ type Event = {
 };
 
 type RequestDetail = {
+  canReview: boolean;
   id: string;
   title: string;
   description: string;
@@ -41,22 +43,25 @@ export default function RequestDetailPage() {
 
   async function load() {
     setLoading(true);
-    const res = await fetch(`/api/requests/${params.id}`);
+    const res = await workspaceFetch(`/api/requests/${params.id}`);
     const json = await res.json();
     if (json.ok) setItem(json.data);
     setLoading(false);
   }
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
       .then((j) => setCanApprove(j.ok && ["SUPER_ADMIN", "ADMIN", "MANAGER"].includes(j.data.role)));
-    void load();
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 
   async function setStatus(status: string) {
-    await fetch(`/api/requests/${params.id}`, {
+    await workspaceFetch(`/api/requests/${params.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status, reviewNote: note }),
@@ -76,13 +81,15 @@ export default function RequestDetailPage() {
       <div className="flex flex-wrap gap-2">
         <StatusBadge status={item.status} />
         <StatusBadge status={item.priority} />
-        <span className="text-sm text-slate-500">{sq.requests[item.type as keyof typeof sq.requests] ?? item.type}</span>
+        <span className="text-sm text-slate-500">
+          {sq.requests[item.type as keyof typeof sq.requests] ?? item.type}
+        </span>
       </div>
       <Card>
         <CardContent className="pt-5 text-sm text-slate-700 whitespace-pre-wrap">{item.description}</CardContent>
       </Card>
 
-      {canApprove ? (
+      {canApprove && item.canReview ? (
         <Card>
           <CardHeader>
             <CardTitle>{sq.common.actions}</CardTitle>
@@ -124,7 +131,7 @@ export default function RequestDetailPage() {
                 <p className="text-xs text-[var(--muted)]">
                   {ev.actor?.employee
                     ? `${ev.actor.employee.firstName} ${ev.actor.employee.lastName}`
-                    : ev.actor?.email ?? "—"}{" "}
+                    : (ev.actor?.email ?? "—")}{" "}
                   · {formatDateTime(ev.createdAt)}
                 </p>
               </div>

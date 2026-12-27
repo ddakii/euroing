@@ -17,9 +17,15 @@ export async function POST(request: NextRequest) {
       return ok({ sent: true });
     }
 
-    const user = await db.user.findFirst({
-      where: { email: { equals: body.email, mode: "insensitive" }, isActive: true },
+    const matches = await db.user.findMany({
+      take: 2,
+      where: {
+        ...(body.company ? { company: { slug: body.company } } : {}),
+        email: { equals: body.email, mode: "insensitive" },
+        isActive: true,
+      },
     });
+    const user = matches.length === 1 ? matches[0] : null;
 
     if (user) {
       const token = randomToken(32);

@@ -151,5 +151,36 @@ export async function runCompanyJobs(company: JobCompany) {
   const vehicles = await checkVehicleExpirations(company);
   const stock = await checkLowStock(company);
   const maintenance = await checkMaintenanceDue(company);
-  return { vehicles, stock, maintenance };
+  const timezone = (await db.company.findUniqueOrThrow({ where: { id: company.id } })).timezone;
+  const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date()));
+  const overdue = await db.workTask.findMany({
+    where: { employee: { companyId: company.id }, stage: { not: "DONE" }, due: { lt: today } },
+    include: { employee: { select: { userId: true } } },
+  });
+  const open = await db.attendance.findMany({
+    where: { companyId: company.id, clockOut: null, clockIn: { lt: new Date(Date.now() - 86400000) } },
+    select: { id: true, date: true, employee: { select: { userId: true } } },
+  });
+  for (const t of overdue)
+    await notify({
+      companyId: company.id,
+      userId: t.employee.userId,
+      type: "REQUEST_UPDATE",
+      title: "Detyrë e vonuar",
+      body: t.title,
+      priority: "HIGH",
+      dedupeKey: "task:" + t.id,
+      link: "/tasks",
+    });
+  for (const a of open)
+    await notify({
+      companyId: company.id,
+      userId: a.employee.userId,
+      type: "REQUEST_UPDATE",
+      title: "Mungon dalja nga puna",
+      body: a.date.toISOString().slice(0, 10),
+      dedupeKey: "open:" + a.id,
+      link: "/attendance",
+    });
+  return { vehicles, stock, maintenance, overdue: overdue.length, missingCheckouts: open.length };
 }
