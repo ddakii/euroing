@@ -1,5 +1,7 @@
+import { z } from "zod";
+import { pagination } from "@/lib/api";
 import { NextRequest } from "next/server";
-import type { VehicleStatus } from "@prisma/client";
+import { VehicleStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { handleError, ok } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
@@ -15,8 +17,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = request.nextUrl;
     const q = searchParams.get("q")?.trim() ?? "";
     const status = searchParams.get("status") ?? undefined;
-    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const take = Math.min(100, Math.max(1, Number(searchParams.get("take") ?? 20)));
+    const { page, take } = pagination(searchParams);
 
     const company = await db.company.findUniqueOrThrow({
       where: { id: user.companyId },
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
 
     const where = {
       companyId: user.companyId,
-      ...(status ? { status: status as VehicleStatus } : {}),
+      ...(status ? { status: z.enum(VehicleStatus).parse(status) } : {}),
       ...(q
         ? {
             OR: [
@@ -73,6 +74,11 @@ export async function POST(request: NextRequest) {
     const user = await requireUser();
     requirePermission(user.role, "vehicles.manage");
     const body = vehicleCreateSchema.parse(await request.json());
+    if (
+      body.departmentId &&
+      !(await db.department.findFirst({ where: { id: body.departmentId, companyId: user.companyId } }))
+    )
+      throw new Error("FORBIDDEN");
 
     const count = await db.vehicle.count({ where: { companyId: user.companyId } });
     const vehicleNumber = body.vehicleNumber?.trim() || `AUT-${String(count + 1).padStart(3, "0")}`;

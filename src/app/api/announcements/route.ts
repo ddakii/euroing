@@ -54,7 +54,13 @@ export async function POST(request: NextRequest) {
     const user = await requireUser();
     requirePermission(user.role, "announcements.manage");
     const body = announcementCreateSchema.parse(await request.json());
+    if (
+      body.departmentId &&
+      !(await db.department.findFirst({ where: { id: body.departmentId, companyId: user.companyId } }))
+    )
+      throw new Error("FORBIDDEN");
 
+    if (body.audience === "DEPARTMENT" && !body.departmentId) throw new Error("FORBIDDEN");
     const created = await db.announcement.create({
       data: {
         companyId: user.companyId,
@@ -72,6 +78,7 @@ export async function POST(request: NextRequest) {
       where: {
         companyId: user.companyId,
         isActive: true,
+        ...(body.audience === "EMPLOYEES" ? { role: "EMPLOYEE" as const } : {}),
         ...(body.audience === "DEPARTMENT" && body.departmentId
           ? { employee: { departmentId: body.departmentId } }
           : {}),

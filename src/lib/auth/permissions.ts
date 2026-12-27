@@ -169,7 +169,7 @@ export function canAccessEmployee(
   if (isAdminRole(actor.role)) return true;
   if (actor.role === "EMPLOYEE") return actor.employeeId === target.id;
   if (actor.role === "MANAGER") {
-    return actor.employeeId === target.id || target.managerId === actor.employeeId;
+    return !!actor.employeeId && (actor.employeeId === target.id || target.managerId === actor.employeeId);
   }
   return false;
 }

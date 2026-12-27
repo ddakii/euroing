@@ -1,7 +1,9 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Pagination } from "@/components/work/pagination";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -49,24 +51,36 @@ export default function VehiclesPage() {
     inspectionExpiresAt: "",
   });
 
-  async function load() {
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState("");
+  const filtered = items.filter(
+    (v) =>
+      (!filter || v.status === filter) &&
+      [v.vehicleNumber, v.make, v.model, v.licensePlate].join(" ").toLowerCase().includes(q.trim().toLowerCase()),
+  );
+  const [paging, setPaging] = useState({ total: 0, page: 1, take: 100 });
+  async function load(next = 1) {
     setLoading(true);
-    const res = await fetch("/api/vehicles?take=100");
+    const res = await workspaceFetch("/api/vehicles?take=100&page=" + next);
     const json = await res.json();
+    if (json.ok) setPaging({ total: json.data.total, page: json.data.page, take: json.data.take });
     if (json.ok) setItems(json.data.items);
     setLoading(false);
   }
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
       .then((j) => setCanManage(j.ok && ["SUPER_ADMIN", "ADMIN"].includes(j.data.role)));
-    void load();
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/vehicles", {
+    const res = await workspaceFetch("/api/vehicles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -98,11 +112,21 @@ export default function VehiclesPage() {
           ),
         ).length;
         return (
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="ek-metrics">
             <KpiCard icon={Car} label={sq.vehicles.fleet} value={items.length} />
             <KpiCard icon={CircleCheck} label={sq.vehicles.activeFleet} value={active} tone="success" />
-            <KpiCard icon={Wrench} label={sq.vehicles.inMaintenance} value={maint} tone={maint ? "warning" : "default"} />
-            <KpiCard icon={AlertTriangle} label={sq.common.attention} value={attention} tone={attention ? "danger" : "default"} />
+            <KpiCard
+              icon={Wrench}
+              label={sq.vehicles.inMaintenance}
+              value={maint}
+              tone={maint ? "warning" : "default"}
+            />
+            <KpiCard
+              icon={AlertTriangle}
+              label={sq.common.attention}
+              value={attention}
+              tone={attention ? "danger" : "default"}
+            />
           </div>
         );
       })()}
@@ -121,23 +145,44 @@ export default function VehiclesPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>Viti</Label>
-                <Input type="number" required value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} />
+                <Input
+                  type="number"
+                  required
+                  value={form.year}
+                  onChange={(e) => setForm({ ...form, year: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.vehicles.plate}</Label>
-                <Input required value={form.licensePlate} onChange={(e) => setForm({ ...form, licensePlate: e.target.value })} />
+                <Input
+                  required
+                  value={form.licensePlate}
+                  onChange={(e) => setForm({ ...form, licensePlate: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.vehicles.registration}</Label>
-                <Input type="date" value={form.registrationExpiresAt} onChange={(e) => setForm({ ...form, registrationExpiresAt: e.target.value })} />
+                <Input
+                  type="date"
+                  value={form.registrationExpiresAt}
+                  onChange={(e) => setForm({ ...form, registrationExpiresAt: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.vehicles.insurance}</Label>
-                <Input type="date" value={form.insuranceExpiresAt} onChange={(e) => setForm({ ...form, insuranceExpiresAt: e.target.value })} />
+                <Input
+                  type="date"
+                  value={form.insuranceExpiresAt}
+                  onChange={(e) => setForm({ ...form, insuranceExpiresAt: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.vehicles.inspection}</Label>
-                <Input type="date" value={form.inspectionExpiresAt} onChange={(e) => setForm({ ...form, inspectionExpiresAt: e.target.value })} />
+                <Input
+                  type="date"
+                  value={form.inspectionExpiresAt}
+                  onChange={(e) => setForm({ ...form, inspectionExpiresAt: e.target.value })}
+                />
               </div>
               <div className="flex items-end">
                 <Button type="submit">{sq.common.save}</Button>
@@ -147,79 +192,62 @@ export default function VehiclesPage() {
         </Card>
       ) : null}
 
+      <div className="mb-5 grid gap-3 sm:grid-cols-[1fr_auto]">
+        <Input
+          type="search"
+          value={q}
+          placeholder="Kërko sipas targës, markës ose modelit"
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select aria-label="Gjendja" value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option value="">Të gjitha automjetet</option>
+          {[...new Set(items.map((v) => v.status))].map((v) => (
+            <option key={v} value={v}>
+              {sq.status[v as keyof typeof sq.status] ?? v}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Pagination {...paging} onChange={load} />
       {loading ? (
         <TableSkeleton />
-      ) : items.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <EmptyState title={sq.vehicles.empty} />
       ) : (
-        <>
-        {items.some((v) =>
-          [v.compliance.registration, v.compliance.insurance, v.compliance.inspection].some((s) => s === "EXPIRED" || s === "EXPIRING_SOON"),
-        ) ? (
-          <div className="mb-6 space-y-3">
-            <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{sq.vehicles.compliance}</h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              {items
-                .filter((v) =>
-                  [v.compliance.registration, v.compliance.insurance, v.compliance.inspection].some(
-                    (s) => s === "EXPIRED" || s === "EXPIRING_SOON",
-                  ),
-                )
-                .map((v) => (
-                  <Link
-                    key={`comp-${v.id}`}
-                    href={`/vehicles/${v.id}`}
-                    className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]"
-                  >
-                    <p className="font-semibold text-[var(--ink)]">
-                      {v.make} {v.model}
-                    </p>
-                    <p className="text-sm text-[var(--muted)]">{v.licensePlate}</p>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {v.compliance.registration ? <StatusBadge status={v.compliance.registration} /> : null}
-                      {v.compliance.insurance ? <StatusBadge status={v.compliance.insurance} /> : null}
-                      {v.compliance.inspection ? <StatusBadge status={v.compliance.inspection} /> : null}
-                    </div>
-                  </Link>
+        <section className="ek-panel">
+          <h2>Flota · {filtered.length}</h2>
+          {filtered.map((v) => (
+            <Link key={v.id} href={"/vehicles/" + v.id} className="ek-fleet">
+              <div>
+                <b>
+                  {v.make} {v.model}
+                </b>
+                <p>
+                  {v.vehicleNumber} · {v.licensePlate}
+                </p>
+              </div>
+              <div>
+                <b>{v.assignedTo ? v.assignedTo.firstName + " " + v.assignedTo.lastName : "Pa drejtues"}</b>
+                <p>{v.mileage} km</p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {(
+                  [
+                    [sq.vehicles.registration, v.compliance.registration],
+                    [sq.vehicles.insurance, v.compliance.insurance],
+                    [sq.vehicles.inspection, v.compliance.inspection],
+                  ] as const
+                ).map(([label, status]) => (
+                  <div key={label}>
+                    <p>{label}</p>
+                    {status ? <StatusBadge status={status} /> : "—"}
+                  </div>
                 ))}
-            </div>
-          </div>
-        ) : null}
-
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((v) => (
-            <Link
-              key={v.id}
-              href={`/vehicles/${v.id}`}
-              className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] transition-all hover:-translate-y-0.5 hover:shadow-[var(--shadow-hover)]"
-            >
-              <div className="mb-4 flex items-start justify-between gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--soft)]">
-                  <Car className="h-5 w-5 text-[var(--ink)]" />
-                </div>
-                <StatusBadge status={v.status} />
               </div>
-              <p className="text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                {v.make} {v.model}
-              </p>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                {v.vehicleNumber} · {v.licensePlate}
-              </p>
-              <p className="mt-3 text-[13px] text-[var(--muted)]">
-                {sq.vehicles.assignedTo}: {v.assignedTo ? `${v.assignedTo.firstName} ${v.assignedTo.lastName}` : "—"}
-              </p>
-              <p className="text-[13px] text-[var(--muted)]">
-                {sq.vehicles.mileage}: {v.mileage}
-              </p>
-              <div className="mt-4 flex flex-wrap gap-1.5">
-                {v.compliance.registration ? <StatusBadge status={v.compliance.registration} /> : null}
-                {v.compliance.insurance ? <StatusBadge status={v.compliance.insurance} /> : null}
-                {v.compliance.inspection ? <StatusBadge status={v.compliance.inspection} /> : null}
-              </div>
+              <StatusBadge status={v.status} />
             </Link>
           ))}
-        </div>
-        </>
+        </section>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -12,6 +13,8 @@ import { cn } from "@/lib/utils";
 import { sq } from "@/lib/i18n/sq";
 
 type Company = {
+  dailyMinutes: number;
+  overtimeRateCents: number;
   name: string;
   address: string | null;
   phone: string | null;
@@ -24,7 +27,8 @@ type Company = {
   inventoryAlertEnabled: boolean;
 };
 
-type Section = "company" | "profile" | "users" | "roles" | "notifications" | "vehicles" | "vacation" | "inventory" | "security";
+type Section =
+  "company" | "profile" | "users" | "roles" | "notifications" | "vehicles" | "vacation" | "inventory" | "security";
 
 export default function SettingsPage() {
   const [form, setForm] = useState<Company | null>(null);
@@ -34,10 +38,10 @@ export default function SettingsPage() {
   const [section, setSection] = useState<Section>("company");
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
       .then((j) => setCanManage(j.ok && ["SUPER_ADMIN", "ADMIN"].includes(j.data.role)));
-    fetch("/api/settings")
+    workspaceFetch("/api/settings")
       .then((r) => r.json())
       .then((j) => {
         if (j.ok) setForm(j.data);
@@ -48,7 +52,7 @@ export default function SettingsPage() {
     e.preventDefault();
     if (!form) return;
     setBusy(true);
-    const res = await fetch("/api/settings", {
+    const res = await workspaceFetch("/api/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -84,19 +88,21 @@ export default function SettingsPage() {
       <PageHeader title={sq.settings.title} />
       <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
         <nav className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow)]">
-          {nav.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSection(item.id)}
-              className={cn(
-                "mb-0.5 block w-full rounded-[10px] px-3 py-2 text-left text-sm",
-                section === item.id ? "bg-[var(--ink)] text-white" : "text-[var(--muted)] hover:bg-[var(--hover)]",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
+          {nav
+            .filter((item) => item.id !== "users" || canManage)
+            .map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSection(item.id)}
+                className={cn(
+                  "mb-0.5 block w-full rounded-[10px] px-3 py-2 text-left text-sm",
+                  section === item.id ? "bg-[var(--ink)] text-white" : "text-[var(--muted)] hover:bg-[var(--hover)]",
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
         </nav>
         <Card>
           <CardContent className="pt-5">
@@ -118,40 +124,98 @@ export default function SettingsPage() {
             ) : null}
             {section === "roles" ? (
               <div className="space-y-2 text-sm text-[var(--muted)]">
-                <p>{sq.roles.SUPER_ADMIN}</p>
-                <p>{sq.roles.ADMIN}</p>
-                <p>{sq.roles.MANAGER}</p>
-                <p>{sq.roles.EMPLOYEE}</p>
+                <p>
+                  <b>{sq.roles.SUPER_ADMIN}</b> · Administrimi, auditimi dhe largimi i punonjësve
+                </p>
+                <p>
+                  <b>{sq.roles.ADMIN}</b> · Punonjësit, pagat, lokacionet dhe cilësimet
+                </p>
+                <p>
+                  <b>{sq.roles.MANAGER}</b> · Ekipi i drejtpërdrejtë, planifikimi dhe miratimet
+                </p>
+                <p>
+                  <b>{sq.roles.EMPLOYEE}</b> · Të dhënat personale, detyrat dhe kërkesat
+                </p>
               </div>
             ) : null}
             {section !== "profile" && section !== "users" && section !== "roles" ? (
               <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
                 {section === "company" ? (
                   <>
+                    <Field label="Minuta për ditë pa turn">
+                      <Input
+                        type="number"
+                        min="1"
+                        max="1440"
+                        disabled={!canManage}
+                        value={form.dailyMinutes}
+                        onChange={(e) => setForm({ ...form, dailyMinutes: Number(e.target.value) })}
+                      />
+                    </Field>
+                    <Field label={"Orë shtesë · " + form.currency + "/orë"}>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        disabled={!canManage}
+                        value={form.overtimeRateCents / 100}
+                        onChange={(e) =>
+                          setForm({ ...form, overtimeRateCents: Math.round(Number(e.target.value) * 100) })
+                        }
+                      />
+                    </Field>
                     <Field label={sq.settings.company}>
-                      <Input disabled={!canManage} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                      <Input
+                        disabled={!canManage}
+                        value={form.name}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      />
                     </Field>
                     <Field label={sq.common.email}>
-                      <Input disabled={!canManage} value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                      <Input
+                        disabled={!canManage}
+                        value={form.email ?? ""}
+                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      />
                     </Field>
                     <Field label={sq.common.phone}>
-                      <Input disabled={!canManage} value={form.phone ?? ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                      <Input
+                        disabled={!canManage}
+                        value={form.phone ?? ""}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      />
                     </Field>
                     <Field label="Adresa" className="sm:col-span-2">
-                      <Input disabled={!canManage} value={form.address ?? ""} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                      <Input
+                        disabled={!canManage}
+                        value={form.address ?? ""}
+                        onChange={(e) => setForm({ ...form, address: e.target.value })}
+                      />
                     </Field>
                   </>
                 ) : null}
                 {section === "security" ? (
                   <>
                     <Field label={sq.settings.timezone}>
-                      <Input disabled={!canManage} value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
+                      <Input
+                        disabled={!canManage}
+                        value={form.timezone}
+                        onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+                      />
                     </Field>
                     <Field label={sq.settings.currency}>
-                      <Input disabled={!canManage} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} />
+                      <Input
+                        disabled={!canManage}
+                        value={form.currency}
+                        onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                      />
                     </Field>
                     <Field label={sq.settings.dateFormat}>
-                      <Input disabled={!canManage} value={form.dateFormat} onChange={(e) => setForm({ ...form, dateFormat: e.target.value })} />
+                      <Input
+                        disabled={!canManage}
+                        value={form.dateFormat}
+                        onChange={(e) => setForm({ ...form, dateFormat: e.target.value })}
+                      />
                     </Field>
                   </>
                 ) : null}
@@ -183,15 +247,20 @@ export default function SettingsPage() {
                   </Field>
                 ) : null}
                 {section === "notifications" || section === "inventory" ? (
-                  <label className="flex items-center gap-2 text-sm text-[var(--text)] sm:col-span-2">
-                    <input
-                      type="checkbox"
-                      disabled={!canManage}
-                      checked={form.inventoryAlertEnabled}
-                      onChange={(e) => setForm({ ...form, inventoryAlertEnabled: e.target.checked })}
-                    />
-                    Njoftime për stok të ulët
-                  </label>
+                  <div>
+                    <Link className="ek-link" href="/notifications">
+                      Preferencat personale →
+                    </Link>
+                    <label className="mt-4 flex items-center gap-2 text-sm text-[var(--text)] sm:col-span-2">
+                      <input
+                        type="checkbox"
+                        disabled={!canManage}
+                        checked={form.inventoryAlertEnabled}
+                        onChange={(e) => setForm({ ...form, inventoryAlertEnabled: e.target.checked })}
+                      />
+                      Njoftime për stok të ulët
+                    </label>
+                  </div>
                 ) : null}
                 {canManage ? (
                   <div className="sm:col-span-2">

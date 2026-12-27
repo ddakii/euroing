@@ -12,7 +12,8 @@ import { sq } from "@/lib/i18n/sq";
 type Dept = { id: string; name: string };
 type Emp = { id: string; firstName: string; lastName: string };
 
-const selectClass = "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
+const selectClass =
+  "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
 
 export default function NewEmployeePage() {
   const router = useRouter();
@@ -43,10 +44,10 @@ export default function NewEmployeePage() {
       .then((j) => {
         if (j.ok) setDepartments(j.data);
       });
-    fetch("/api/employees?take=100")
+    fetch("/api/directory")
       .then((r) => r.json())
       .then((j) => {
-        if (j.ok) setManagers(j.data.items);
+        if (j.ok) setManagers(j.data);
       });
   }, []);
 
@@ -83,6 +84,7 @@ export default function NewEmployeePage() {
       <Card>
         <CardContent className="pt-5">
           <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
+            <h2 className="ek-section">Të dhënat personale</h2>
             <div className="space-y-1.5">
               <Label>{sq.common.name}</Label>
               <Input required value={form.firstName} onChange={(e) => set("firstName", e.target.value)} />
@@ -99,13 +101,18 @@ export default function NewEmployeePage() {
               <Label>{sq.common.phone}</Label>
               <Input value={form.phone} onChange={(e) => set("phone", e.target.value)} />
             </div>
+            <h2 className="ek-section">Punësimi</h2>
             <div className="space-y-1.5">
               <Label>{sq.common.position}</Label>
               <Input required value={form.position} onChange={(e) => set("position", e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label>{sq.common.department}</Label>
-              <select className={selectClass} value={form.departmentId} onChange={(e) => set("departmentId", e.target.value)}>
+              <select
+                className={selectClass}
+                value={form.departmentId}
+                onChange={(e) => set("departmentId", e.target.value)}
+              >
                 <option value="">{sq.common.optional}</option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -129,6 +136,7 @@ export default function NewEmployeePage() {
               <Label>{sq.employees.hireDate}</Label>
               <Input type="date" required value={form.hireDate} onChange={(e) => set("hireDate", e.target.value)} />
             </div>
+            <h2 className="ek-section">Kontakti dhe emergjenca</h2>
             <div className="space-y-1.5">
               <Label>Data e lindjes</Label>
               <Input type="date" value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} />
@@ -143,8 +151,12 @@ export default function NewEmployeePage() {
             </div>
             <div className="space-y-1.5">
               <Label>Telefoni i emergjencës</Label>
-              <Input value={form.emergencyContactPhone} onChange={(e) => set("emergencyContactPhone", e.target.value)} />
+              <Input
+                value={form.emergencyContactPhone}
+                onChange={(e) => set("emergencyContactPhone", e.target.value)}
+              />
             </div>
+            <h2 className="ek-section">Qasja në llogari</h2>
             <div className="space-y-1.5">
               <Label>Roli</Label>
               <select className={selectClass} value={form.role} onChange={(e) => set("role", e.target.value)}>
@@ -155,7 +167,13 @@ export default function NewEmployeePage() {
             </div>
             <div className="space-y-1.5">
               <Label>{sq.auth.password}</Label>
-              <Input type="password" required minLength={8} value={form.password} onChange={(e) => set("password", e.target.value)} />
+              <Input
+                type="password"
+                required
+                minLength={8}
+                value={form.password}
+                onChange={(e) => set("password", e.target.value)}
+              />
             </div>
             {error ? <p className="sm:col-span-2 text-sm text-[var(--danger)]">{error}</p> : null}
             <div className="sm:col-span-2 flex gap-2">

@@ -1,5 +1,7 @@
 import type { Role } from "@prisma/client";
 import {
+  Columns3,
+  CalendarRange,
   MapPin,
   Bell,
   Boxes,
@@ -32,11 +34,19 @@ export const NAV_ITEMS: {
   group: "main" | "admin";
 }[] = [
   { href: "/", label: sq.nav.home, icon: Home, roles: ["EMPLOYEE"], group: "main" },
-  { href: "/", label: sq.nav.dashboard, icon: LayoutDashboard, roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"], group: "main" },
+  {
+    href: "/",
+    label: sq.nav.dashboard,
+    icon: LayoutDashboard,
+    roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"],
+    group: "main",
+  },
   { href: "/profile", label: sq.nav.myProfile, icon: User, roles: ["EMPLOYEE"], group: "main" },
   { href: "/employees", label: sq.nav.employees, icon: Users, permission: "employees.view_team", group: "main" },
   { href: "/attendance", label: sq.nav.myAttendance, icon: Clock, roles: ["EMPLOYEE"], group: "main" },
   { href: "/attendance", label: sq.nav.attendance, icon: Clock, permission: "attendance.view_team", group: "main" },
+  { href: "/schedule", label: "Planifikimi", icon: CalendarRange, group: "main" },
+  { href: "/tasks", label: "Detyrat", icon: Columns3, group: "main" },
   { href: "/workplaces", label: "Lokacionet e Punës", icon: MapPin, roles: ["ADMIN", "SUPER_ADMIN"], group: "main" },
   { href: "/payments", label: sq.nav.myPayments, icon: Wallet, roles: ["EMPLOYEE"], group: "main" },
   { href: "/payments", label: sq.nav.payments, icon: Wallet, permission: "payments.view_team", group: "main" },
@@ -50,7 +60,13 @@ export const NAV_ITEMS: {
   { href: "/maintenance", label: sq.nav.maintenance, icon: Wrench, permission: "maintenance.view", group: "main" },
   { href: "/notifications", label: sq.nav.notifications, icon: Bell, group: "main" },
   { href: "/documents", label: sq.nav.myDocuments, icon: FileText, roles: ["EMPLOYEE"], group: "main" },
-  { href: "/documents", label: sq.nav.documents, icon: FileText, permission: "documents.manage", group: "main" },
+  {
+    href: "/documents",
+    label: sq.nav.documents,
+    icon: FileText,
+    roles: ["SUPER_ADMIN", "ADMIN", "MANAGER"],
+    group: "main",
+  },
   { href: "/reports", label: sq.nav.reports, icon: BarChart3, permission: "reports.limited", group: "main" },
   { href: "/users", label: sq.nav.users, icon: UserCog, permission: "users.manage", group: "admin" },
   { href: "/audit-logs", label: sq.nav.audit, icon: Shield, permission: "audit.view", group: "admin" },

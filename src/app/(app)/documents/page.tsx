@@ -1,6 +1,9 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Pagination } from "@/components/work/pagination";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/shared/loading-skeleton";
@@ -23,7 +26,8 @@ type Doc = {
   vehicle: { vehicleNumber: string } | null;
 };
 
-const selectClass = "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
+const selectClass =
+  "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
 
 export default function DocumentsPage() {
   const [items, setItems] = useState<Doc[]>([]);
@@ -31,39 +35,57 @@ export default function DocumentsPage() {
   const [canManage, setCanManage] = useState(false);
   const [show, setShow] = useState(false);
   const [q, setQ] = useState("");
+  const [staff, setStaff] = useState<{ id: string; firstName: string; lastName: string }[]>([]);
+  const [fleet, setFleet] = useState<{ id: string; licensePlate: string }[]>([]);
   const [form, setForm] = useState({
     title: "",
     category: "",
     ownerType: "COMPANY",
-    fileKey: "",
   });
 
-  async function load() {
+  const [paging, setPaging] = useState({ total: 0, page: 1, take: 100 });
+  async function load(next = 1) {
     setLoading(true);
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ page: String(next), take: "100" });
     if (q) params.set("q", q);
-    const res = await fetch(`/api/documents?${params}`);
+    const res = await workspaceFetch(`/api/documents?${params}`);
     const json = await res.json();
+    if (json.ok) setPaging({ total: json.data.total, page: json.data.page, take: json.data.take });
     if (json.ok) setItems(json.data.items);
     setLoading(false);
   }
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
-      .then((j) => setCanManage(j.ok && ["SUPER_ADMIN", "ADMIN"].includes(j.data.role)));
-    void load();
+      .then((j) => {
+        if (j.ok && ["SUPER_ADMIN", "ADMIN"].includes(j.data.role)) {
+          setCanManage(true);
+          workspaceFetch("/api/directory")
+            .then((r) => r.json())
+            .then((j) => j.ok && setStaff(j.data));
+          workspaceFetch("/api/vehicles?take=100")
+            .then((r) => r.json())
+            .then((j) => j.ok && setFleet(j.data.items));
+        }
+      });
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/documents", {
+    const data = new FormData(e.currentTarget as HTMLFormElement);
+    for (const [key, value] of Object.entries(form)) data.set(key, value);
+    const res = await workspaceFetch("/api/documents", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: data,
     });
     const json = await res.json();
+    if (!json.ok) return toast.error(json.error.message);
     if (json.ok) {
       setShow(false);
       void load();
@@ -96,19 +118,47 @@ export default function DocumentsPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>Kategoria</Label>
-                <Input required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
+                <Input
+                  required
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.timeOff.type}</Label>
-                <select className={selectClass} value={form.ownerType} onChange={(e) => setForm({ ...form, ownerType: e.target.value })}>
+                <select
+                  className={selectClass}
+                  value={form.ownerType}
+                  onChange={(e) => setForm({ ...form, ownerType: e.target.value })}
+                >
                   <option value="COMPANY">Kompania</option>
                   <option value="EMPLOYEE">{sq.nav.employees}</option>
                   <option value="VEHICLE">{sq.nav.vehicles}</option>
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label>Çelësi i skedarit</Label>
-                <Input value={form.fileKey} onChange={(e) => setForm({ ...form, fileKey: e.target.value })} />
+                {form.ownerType === "EMPLOYEE" && (
+                  <select className={selectClass} aria-label="Punonjësi" name="employeeId" required>
+                    <option value="">Punonjësi</option>
+                    {staff.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.firstName} {e.lastName}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {form.ownerType === "VEHICLE" && (
+                  <select className={selectClass} aria-label="Automjeti" name="vehicleId" required>
+                    <option value="">Automjeti</option>
+                    {fleet.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.licensePlate}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Label>PDF, JPG, PNG · 8 MB</Label>
+                <Input name="upload" type="file" accept="image/png,image/jpeg,application/pdf" required />
               </div>
               <Button type="submit">{sq.common.save}</Button>
             </form>
@@ -116,6 +166,7 @@ export default function DocumentsPage() {
         </Card>
       ) : null}
 
+      <Pagination {...paging} onChange={load} />
       {loading ? (
         <TableSkeleton />
       ) : items.length === 0 ? (

@@ -1,6 +1,8 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
+import { Pagination } from "@/components/work/pagination";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -12,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { TableShell, StockBar } from "@/components/ui/table-shell";
-import { formatMoney, parseMoneyToCents } from "@/lib/money";
+import { parseMoneyToCents } from "@/lib/money";
 import { AlertTriangle, Boxes, PackageMinus, PackageCheck } from "lucide-react";
 import { sq } from "@/lib/i18n/sq";
 
@@ -32,13 +34,15 @@ type Item = {
 
 type Emp = { id: string; firstName: string; lastName: string };
 
-const selectClass = "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
+const selectClass =
+  "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
 
 export default function InventoryPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [canManage, setCanManage] = useState(false);
   const [employees, setEmployees] = useState<Emp[]>([]);
+  const [assigned, setAssigned] = useState(0);
   const [q, setQ] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [actionFor, setActionFor] = useState<Item | null>(null);
@@ -54,38 +58,46 @@ export default function InventoryPage() {
     cost: "",
   });
 
-  async function load() {
+  const [paging, setPaging] = useState({ total: 0, page: 1, take: 100 });
+  async function load(next = 1) {
     setLoading(true);
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ page: String(next), take: "100" });
     if (q) params.set("q", q);
     params.set("take", "100");
-    const res = await fetch(`/api/inventory?${params}`);
+    const res = await workspaceFetch(`/api/inventory?${params}`);
     const json = await res.json();
-    if (json.ok) setItems(json.data.items);
+    if (json.ok) setPaging({ total: json.data.total, page: json.data.page, take: json.data.take });
+    if (json.ok) {
+      setItems(json.data.items);
+      setAssigned(json.data.assigned);
+    }
     setLoading(false);
   }
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
       .then((j) => {
         const manage = j.ok && ["SUPER_ADMIN", "ADMIN", "MANAGER"].includes(j.data.role);
         setCanManage(manage);
         if (manage) {
-          fetch("/api/employees?take=100")
+          workspaceFetch("/api/employees?take=100")
             .then((r) => r.json())
             .then((e) => {
               if (e.ok) setEmployees(e.data.items);
             });
         }
       });
-    void load();
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/inventory", {
+    const res = await workspaceFetch("/api/inventory", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -105,7 +117,7 @@ export default function InventoryPage() {
   async function submitTxn(e: React.FormEvent) {
     e.preventDefault();
     if (!actionFor) return;
-    await fetch(`/api/inventory/${actionFor.id}/transactions`, {
+    const result = await workspaceFetch(`/api/inventory/${actionFor.id}/transactions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -115,6 +127,7 @@ export default function InventoryPage() {
         employeeId: txn.employeeId || undefined,
       }),
     });
+    if (!result.ok) return;
     setActionFor(null);
     void load();
   }
@@ -123,19 +136,27 @@ export default function InventoryPage() {
     <div>
       <PageHeader
         title={sq.inventory.title}
-        actions={
-          canManage ? <Button onClick={() => setShowAdd((v) => !v)}>{sq.inventory.add}</Button> : null
-        }
+        actions={canManage ? <Button onClick={() => setShowAdd((v) => !v)}>{sq.inventory.add}</Button> : null}
       />
       {(() => {
         const low = items.filter((i) => i.lowStock || i.quantity <= i.minimumQuantity).length;
         const out = items.filter((i) => i.quantity === 0).length;
         return (
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="ek-metrics">
             <KpiCard icon={Boxes} label={sq.inventory.totalItems} value={items.length} />
-            <KpiCard icon={AlertTriangle} label={sq.dashboard.lowStock} value={low} tone={low ? "warning" : "default"} />
-            <KpiCard icon={PackageMinus} label={sq.inventory.outOfStock} value={out} tone={out ? "danger" : "default"} />
-            <KpiCard icon={PackageCheck} label={sq.inventory.assignedEquipment} value={items.filter((i) => i.status === "ACTIVE").length} />
+            <KpiCard
+              icon={AlertTriangle}
+              label={sq.dashboard.lowStock}
+              value={low}
+              tone={low ? "warning" : "default"}
+            />
+            <KpiCard
+              icon={PackageMinus}
+              label={sq.inventory.outOfStock}
+              value={out}
+              tone={out ? "danger" : "default"}
+            />
+            <KpiCard icon={PackageCheck} label={sq.inventory.assignedEquipment} value={assigned} />
           </div>
         );
       })()}
@@ -159,15 +180,27 @@ export default function InventoryPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>Kategoria</Label>
-                <Input required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
+                <Input
+                  required
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.inventory.quantity}</Label>
-                <Input type="number" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
+                <Input
+                  type="number"
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.inventory.minimum}</Label>
-                <Input type="number" value={form.minimumQuantity} onChange={(e) => setForm({ ...form, minimumQuantity: e.target.value })} />
+                <Input
+                  type="number"
+                  value={form.minimumQuantity}
+                  onChange={(e) => setForm({ ...form, minimumQuantity: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.inventory.unit}</Label>
@@ -190,16 +223,34 @@ export default function InventoryPage() {
               {actionFor.name} · {actionFor.quantity} {actionFor.unit}
             </p>
             <form onSubmit={submitTxn} className="grid gap-3 sm:grid-cols-2">
-              <select className={selectClass} value={txn.type} onChange={(e) => setTxn({ ...txn, type: e.target.value })}>
+              <select
+                className={selectClass}
+                value={txn.type}
+                onChange={(e) => setTxn({ ...txn, type: e.target.value })}
+              >
                 <option value="STOCK_IN">{sq.inventory.stockIn}</option>
                 <option value="STOCK_OUT">{sq.inventory.stockOut}</option>
                 <option value="ASSIGN">{sq.inventory.assign}</option>
                 <option value="RETURN">{sq.inventory.return}</option>
               </select>
-              <Input type="number" required value={txn.quantity} onChange={(e) => setTxn({ ...txn, quantity: e.target.value })} />
-              <Input required placeholder={sq.timeOff.reason} value={txn.reason} onChange={(e) => setTxn({ ...txn, reason: e.target.value })} />
+              <Input
+                type="number"
+                required
+                value={txn.quantity}
+                onChange={(e) => setTxn({ ...txn, quantity: e.target.value })}
+              />
+              <Input
+                required
+                placeholder={sq.timeOff.reason}
+                value={txn.reason}
+                onChange={(e) => setTxn({ ...txn, reason: e.target.value })}
+              />
               {(txn.type === "ASSIGN" || txn.type === "RETURN") && (
-                <select className={selectClass} value={txn.employeeId} onChange={(e) => setTxn({ ...txn, employeeId: e.target.value })}>
+                <select
+                  className={selectClass}
+                  value={txn.employeeId}
+                  onChange={(e) => setTxn({ ...txn, employeeId: e.target.value })}
+                >
                   <option value="">{sq.nav.employees}</option>
                   {employees.map((e) => (
                     <option key={e.id} value={e.id}>
@@ -219,6 +270,7 @@ export default function InventoryPage() {
         </Card>
       ) : null}
 
+      <Pagination {...paging} onChange={load} />
       {loading ? (
         <TableSkeleton />
       ) : items.length === 0 ? (
@@ -255,9 +307,7 @@ export default function InventoryPage() {
                   </td>
                   <td>{i.minimumQuantity}</td>
                   <td>{i.location ?? "—"}</td>
-                  <td>
-                    {i.lowStock ? <StatusBadge status="LOW_STOCK" /> : <StatusBadge status={i.status} />}
-                  </td>
+                  <td>{i.lowStock ? <StatusBadge status="LOW_STOCK" /> : <StatusBadge status={i.status} />}</td>
                   {canManage ? (
                     <td>
                       <div className="flex gap-2">
@@ -269,7 +319,7 @@ export default function InventoryPage() {
                           description={i.name}
                           danger
                           onConfirm={async () => {
-                            await fetch(`/api/inventory/${i.id}`, { method: "DELETE" });
+                            await workspaceFetch(`/api/inventory/${i.id}`, { method: "DELETE" });
                             void load();
                           }}
                         >

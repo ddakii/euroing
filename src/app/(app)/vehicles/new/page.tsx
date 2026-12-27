@@ -42,7 +42,8 @@ export default function NewVehiclePage() {
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title={sq.vehicles.add} />
-      <form onSubmit={onSubmit} className="grid gap-3 rounded-lg border bg-white p-5 sm:grid-cols-2">
+      <form onSubmit={onSubmit} className="ek-panel grid gap-4 sm:grid-cols-2">
+        <h2 className="ek-section">Identifikimi dhe të dhënat teknike</h2>
         <Field name="vehicleNumber" label="ID e automjetit" required />
         <Field name="licensePlate" label={sq.vehicles.plate} required />
         <Field name="make" label="Prodhuesi" required />
@@ -50,19 +51,32 @@ export default function NewVehiclePage() {
         <Field name="year" label="Viti" type="number" required />
         <Field name="mileage" label={sq.vehicles.mileage} type="number" />
         <Field name="vin" label="VIN" />
+        <h2 className="ek-section">Afatet e dokumenteve</h2>
         <Field name="registrationExpiresAt" label={sq.vehicles.registration} type="date" />
         <Field name="insuranceExpiresAt" label={sq.vehicles.insurance} type="date" />
         <Field name="inspectionExpiresAt" label={sq.vehicles.inspection} type="date" />
         {error ? <p className="text-sm text-red-700 sm:col-span-2">{error}</p> : null}
         <div className="sm:col-span-2">
-          <Button type="submit" disabled={busy}>{busy ? sq.common.loading : sq.common.save}</Button>
+          <Button type="submit" disabled={busy}>
+            {busy ? sq.common.loading : sq.common.save}
+          </Button>
         </div>
       </form>
     </div>
   );
 }
 
-function Field({ name, label, type = "text", required }: { name: string; label: string; type?: string; required?: boolean }) {
+function Field({
+  name,
+  label,
+  type = "text",
+  required,
+}: {
+  name: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+}) {
   return (
     <div className="space-y-1">
       <Label htmlFor={name}>{label}</Label>

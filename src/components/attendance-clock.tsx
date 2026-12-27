@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { MapPin, LocateFixed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -104,6 +105,17 @@ export function AttendanceClock({ refresh }: { refresh?: () => void }) {
               : "—"}
           </span>
         </div>
+        {state && !site && (
+          <p className="text-[var(--muted)]">Kontaktoni administratorin për t’ju caktuar një lokacion pune.</p>
+        )}
+        {state?.overnight && active && (
+          <p role="alert" className="text-amber-800">
+            Turni i mëparshëm është ende i hapur.{" "}
+            <Link className="underline" href="/attendance/corrections">
+              Kërko korrigjim
+            </Link>
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             ["Gjendja", active ? "Në punë" : state?.clockOut ? "Ka dalë" : "Pa hyrje"],
@@ -125,7 +137,7 @@ export function AttendanceClock({ refresh }: { refresh?: () => void }) {
             <LocateFixed size={16} /> Verifiko lokacionin
           </Button>
         </div>
-        <div aria-live="polite">
+        <div aria-live="polite" className="empty:hidden">
           {busy ? (
             "Duke verifikuar lokacionin tuaj…"
           ) : (

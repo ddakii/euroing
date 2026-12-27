@@ -31,13 +31,15 @@ export async function GET(_request: NextRequest, ctx: Ctx) {
         employee: { select: { id: true, firstName: true, lastName: true, employeeNumber: true } },
         inventoryItem: { select: { id: true, name: true, itemNumber: true } },
         events: {
-          include: { actor: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } },
+          include: {
+            actor: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
+          },
           orderBy: { createdAt: "asc" },
         },
       },
     });
     if (!item) return fail("Nuk u gjet.", 404, "NOT_FOUND");
-    return ok(item);
+    return ok({ ...item, canReview: item.employeeId !== user.employeeId });
   } catch (error) {
     return handleError(error);
   }
@@ -56,6 +58,7 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     });
     if (!existing) return fail("Nuk u gjet.", 404, "NOT_FOUND");
 
+    if (existing.employeeId === user.employeeId) throw new Error("FORBIDDEN");
     const updated = await db.generalRequest.update({
       where: { id },
       data: {
@@ -75,7 +78,9 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
         employee: { select: { id: true, firstName: true, lastName: true, employeeNumber: true } },
         inventoryItem: { select: { id: true, name: true, itemNumber: true } },
         events: {
-          include: { actor: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } } },
+          include: {
+            actor: { select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } } },
+          },
           orderBy: { createdAt: "asc" },
         },
       },

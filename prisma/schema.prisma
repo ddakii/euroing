@@ -146,6 +146,8 @@ enum EquipmentCondition {
 }
 
 model Company {
+  dailyMinutes          Int         @default(480)
+  overtimeRateCents     Int         @default(0)
   workplaces Workplace[]
   id                    String   @id @default(uuid())
   name                  String
@@ -187,6 +189,7 @@ model Company {
 }
 
 model User {
+  mutedNotifications NotificationType[] @default([])
   id            String    @id @default(uuid())
   companyId     String
   email         String
@@ -259,6 +262,9 @@ model Department {
 }
 
 model Employee {
+  shifts                WorkShift[]
+  tasks                 WorkTask[]
+  corrections           AttendanceCorrection[]
   workplaceId String?
   workplace Workplace? @relation(fields: [workplaceId], references: [id])
   rejections AttendanceRejection[]
@@ -306,6 +312,10 @@ model Employee {
 }
 
 model Payment {
+  bonusCents        Int           @default(0)
+  overtimeMinutes   Int           @default(0)
+  overtimeRateCents Int           @default(0)
+  baseCents         Int?
   id             String        @id @default(uuid())
   companyId      String
   employeeId     String
@@ -792,4 +802,90 @@ model AttendanceRejection {
   createdAt DateTime @default(now())
   @@index([createdAt])
   @@index([employeeId])
+}
+
+enum ShiftKind {
+  SHIFT
+  AVAILABLE
+  UNAVAILABLE
+  CANCELLED
+}
+
+model WorkShift {
+  id          String    @id @default(uuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  date        DateTime  @db.Date
+  kind        ShiftKind
+  startMinute Int
+  endMinute   Int
+  createdById String
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date])
+}
+
+enum TaskStage {
+  TODO
+  DOING
+  DONE
+}
+
+model WorkTask {
+  id         String        @id @default(uuid())
+  employeeId String
+  employee   Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  project    String
+  title      String
+  detail     String
+  priority   Priority
+  due        DateTime      @db.Date
+  stage      TaskStage     @default(TODO)
+  creatorId  String
+  comments   TaskComment[]
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([employeeId, stage, due])
+}
+
+model TaskComment {
+  id           String   @id @default(uuid())
+  taskId       String
+  task         WorkTask @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  authorId     String
+  author       String
+  message      String
+  attachmentId String?  @unique
+  createdAt    DateTime @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+model PrivateFile {
+  id        String   @id @default(uuid())
+  companyId String
+  mime      String
+  name      String
+  content   Bytes
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+}
+
+model AttendanceCorrection {
+  id           String         @id @default(uuid())
+  employeeId   String
+  employee     Employee       @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  date         DateTime       @db.Date
+  clockIn      DateTime
+  clockOut     DateTime
+  reason       String
+  status       ApprovalStatus @default(PENDING)
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime       @default(now())
+
+  @@index([employeeId, date, status])
 }

@@ -1,3 +1,4 @@
+import { localMinute } from "@/lib/work";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser, type AuthUser } from "@/lib/auth/session";
@@ -88,7 +89,11 @@ export async function POST(request: Request) {
           clockIn: now,
           workplaceId: site.id,
           checkInGps: gps,
-          status: "PRESENT" as const,
+          status: (await tx.workShift.findFirst({
+            where: { employeeId, date, kind: "SHIFT", startMinute: { lt: localMinute(now, user.timezone) } },
+          }))
+            ? ("LATE" as const)
+            : ("PRESENT" as const),
         };
         if (record) await tx.attendance.update({ where: { id: record.id }, data });
         else

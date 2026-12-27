@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -44,7 +45,7 @@ export default function MessagesPage() {
   const [newMsg, setNewMsg] = useState({ participantId: "", subject: "", body: "" });
 
   async function loadList() {
-    const res = await fetch("/api/messages");
+    const res = await workspaceFetch("/api/messages");
     const json = await res.json();
     if (json.ok) setItems(json.data.items);
     setLoading(false);
@@ -52,7 +53,7 @@ export default function MessagesPage() {
 
   async function openThread(id: string) {
     setActive(id);
-    const res = await fetch(`/api/messages/${id}`);
+    const res = await workspaceFetch(`/api/messages/${id}`);
     const json = await res.json();
     if (json.ok) {
       setThread(json.data.messages);
@@ -61,23 +62,26 @@ export default function MessagesPage() {
   }
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
       .then((j) => {
         if (j.ok) setMe(j.data.id);
       });
-    fetch("/api/employees?take=100")
+    workspaceFetch("/api/directory?contacts=1")
       .then((r) => r.json())
       .then((j) => {
-        if (j.ok) setEmployees(j.data.items);
+        if (j.ok) setEmployees(j.data);
       });
-    void loadList();
+    const timer = setTimeout(() => {
+      void loadList();
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!active || !body.trim()) return;
-    const res = await fetch(`/api/messages/${active}`, {
+    const res = await workspaceFetch(`/api/messages/${active}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ body }),
@@ -94,7 +98,7 @@ export default function MessagesPage() {
     e.preventDefault();
     const emp = employees.find((x) => x.id === newMsg.participantId);
     if (!emp) return;
-    const res = await fetch("/api/messages", {
+    const res = await workspaceFetch("/api/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -159,9 +163,16 @@ export default function MessagesPage() {
 
       {loading ? (
         <TableSkeleton />
+      ) : !items.length ? (
+        <EmptyState title={sq.messages.empty} description="Zgjidhni një koleg për të nisur një bisedë të re." />
       ) : (
         <div className="grid overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow)] lg:grid-cols-[320px_1fr]">
-          <div className="border-b border-[var(--border)] lg:border-b-0 lg:border-r">
+          <div
+            className={
+              (active ? "hidden lg:block " : "") +
+              "max-h-[65vh] overflow-y-auto border-b border-[var(--border)] lg:border-b-0 lg:border-r"
+            }
+          >
             {items.length === 0 ? (
               <EmptyState title={sq.messages.empty} />
             ) : (
@@ -176,7 +187,9 @@ export default function MessagesPage() {
                     <Avatar firstName={other?.firstName ?? "E"} lastName={other?.lastName ?? "U"} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-sm font-medium text-[var(--ink)]">{c.subject || sq.messages.conversations}</p>
+                        <p className="truncate text-sm font-medium text-[var(--ink)]">
+                          {c.subject || (other ? other.firstName + " " + other.lastName : sq.messages.conversations)}
+                        </p>
                         {c.unread ? <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--primary)]" /> : null}
                       </div>
                       <p className="truncate text-[12px] text-[var(--muted)]">{c.lastMessage?.body}</p>
@@ -186,14 +199,17 @@ export default function MessagesPage() {
               })
             )}
           </div>
-          <div className="flex h-[560px] flex-col">
+          <div className={(active ? "flex" : "hidden lg:flex") + " min-w-0 h-[65vh] flex-col"}>
             {!active ? (
               <div className="flex flex-1 items-center justify-center p-6">
-                <EmptyState title={sq.messages.empty} />
+                <p className="text-[var(--muted)]">Zgjidhni një bisedë për të lexuar mesazhet.</p>
               </div>
             ) : (
               <>
                 <div className="border-b border-[var(--border)] px-5 py-4">
+                  <button className="ek-link lg:hidden" onClick={() => setActive(null)}>
+                    ← Bisedat
+                  </button>
                   <p className="font-semibold text-[var(--ink)]">{subject || sq.messages.conversations}</p>
                 </div>
                 <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
@@ -205,7 +221,9 @@ export default function MessagesPage() {
                         }`}
                       >
                         <p>{m.body}</p>
-                        <p className={`mt-1 text-[10px] ${m.senderId === me ? "text-white/70" : "text-[var(--muted)]"}`}>
+                        <p
+                          className={`mt-1 text-[10px] ${m.senderId === me ? "text-white/70" : "text-[var(--muted)]"}`}
+                        >
                           {m.senderName} · {formatDateTime(m.createdAt)}
                         </p>
                       </div>

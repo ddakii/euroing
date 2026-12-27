@@ -1,3 +1,6 @@
+import { pagination } from "@/lib/api";
+import { z } from "zod";
+import { NotificationType } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { handleError, ok } from "@/lib/api";
@@ -9,8 +12,7 @@ export async function GET(request: NextRequest) {
     const user = await requireUser();
     const { searchParams } = request.nextUrl;
     const unreadOnly = searchParams.get("unread") === "1";
-    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const take = Math.min(100, Math.max(1, Number(searchParams.get("take") ?? 20)));
+    const { page, take } = pagination(searchParams);
 
     const where = {
       companyId: user.companyId,
@@ -29,7 +31,11 @@ export async function GET(request: NextRequest) {
       db.notification.count({ where: { userId: user.id, readAt: null } }),
     ]);
 
-    return ok({ items, total, page, take, unread });
+    const { mutedNotifications } = await db.user.findUniqueOrThrow({
+      where: { id: user.id },
+      select: { mutedNotifications: true },
+    });
+    return ok({ items, total, page, take, unread, mutedNotifications });
   } catch (error) {
     return handleError(error);
   }
@@ -38,7 +44,13 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const user = await requireUser();
-    const body = notificationPatchSchema.parse(await request.json());
+    const data = await request.json();
+    if (data?.mutedNotifications) {
+      const mutedNotifications = z.array(z.enum(NotificationType)).max(12).parse(data.mutedNotifications);
+      await db.user.update({ where: { id: user.id, companyId: user.companyId }, data: { mutedNotifications } });
+      return ok({ mutedNotifications });
+    }
+    const body = notificationPatchSchema.parse(data);
 
     if (body.all) {
       await db.notification.updateMany({

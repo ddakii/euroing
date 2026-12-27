@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -36,7 +37,19 @@ type Vehicle = {
     roadTax: string | null;
   };
   department: { name: string } | null;
-  maintenances: { id: string; serviceDate: string; serviceType: string; costCents: number; nextServiceDate: string | null }[];
+  assignments: {
+    id: string;
+    employee: { id: string; firstName: string; lastName: string };
+    startDate: string;
+    endDate: string | null;
+  }[];
+  maintenances: {
+    id: string;
+    serviceDate: string;
+    serviceType: string;
+    costCents: number;
+    nextServiceDate: string | null;
+  }[];
 };
 
 export default function VehicleDetailPage() {
@@ -44,11 +57,13 @@ export default function VehicleDetailPage() {
   const [item, setItem] = useState<Vehicle | null>(null);
   const [loading, setLoading] = useState(true);
   const [canManage, setCanManage] = useState(false);
+  const [people, setPeople] = useState<{ id: string; firstName: string; lastName: string }[]>([]);
+  const [currency, setCurrency] = useState("EUR");
   const [mileage, setMileage] = useState("");
 
   async function load() {
     setLoading(true);
-    const res = await fetch(`/api/vehicles/${params.id}`);
+    const res = await workspaceFetch(`/api/vehicles/${params.id}`);
     const json = await res.json();
     if (json.ok) {
       setItem(json.data);
@@ -58,16 +73,28 @@ export default function VehicleDetailPage() {
   }
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
-      .then((j) => setCanManage(j.ok && ["SUPER_ADMIN", "ADMIN"].includes(j.data.role)));
-    void load();
+      .then((j) => {
+        if (!j.ok) return;
+        setCurrency(j.data.currency);
+        if (["SUPER_ADMIN", "ADMIN"].includes(j.data.role)) {
+          setCanManage(true);
+          workspaceFetch("/api/directory")
+            .then((r) => r.json())
+            .then((j) => j.ok && setPeople(j.data));
+        }
+      });
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 
   async function saveMileage(e: React.FormEvent) {
     e.preventDefault();
-    await fetch(`/api/vehicles/${params.id}`, {
+    await workspaceFetch(`/api/vehicles/${params.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mileage: Number(mileage) }),
@@ -96,12 +123,55 @@ export default function VehicleDetailPage() {
         {item.department ? <span className="text-sm text-slate-500">{item.department.name}</span> : null}
       </div>
 
+      <section className="ek-panel">
+        <h2>Drejtuesit</h2>
+        {canManage && (
+          <form
+            className="ek-form sm:grid-cols-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const employeeId = new FormData(e.currentTarget).get("employeeId");
+              const res = await workspaceFetch("/api/vehicles/" + item.id, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ employeeId }),
+              });
+              if (res.ok) void load();
+            }}
+          >
+            <label>
+              Drejtuesi aktual
+              <select name="employeeId" defaultValue={item.assignments.find((a) => !a.endDate)?.employee.id ?? ""}>
+                <option value="">Pa drejtues</option>
+                {people.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.firstName} {e.lastName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button type="submit">Ruaj caktimin</Button>
+          </form>
+        )}
+        {item.assignments.map((a) => (
+          <div key={a.id} className="ek-line">
+            <b>
+              {a.employee.firstName} {a.employee.lastName}
+            </b>
+            <span>
+              {formatDate(a.startDate)} — {a.endDate ? formatDate(a.endDate) : "Sot"}
+            </span>
+          </div>
+        ))}
+      </section>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {badges.map((b) => (
           <Card key={b.label}>
             <CardContent className="pt-5">
               <p className="text-xs text-slate-500">{b.label}</p>
-              <div className="mt-2">{b.status ? <StatusBadge status={b.status} /> : <span className="text-sm">—</span>}</div>
+              <div className="mt-2">
+                {b.status ? <StatusBadge status={b.status} /> : <span className="text-sm">—</span>}
+              </div>
               <p className="mt-2 text-xs text-slate-500">{b.date ? formatDate(b.date) : "—"}</p>
             </CardContent>
           </Card>
@@ -149,7 +219,7 @@ export default function VehicleDetailPage() {
                     <tr key={m.id}>
                       <td>{formatDate(m.serviceDate)}</td>
                       <td>{m.serviceType}</td>
-                      <td>{formatMoney(m.costCents)}</td>
+                      <td>{formatMoney(m.costCents, currency)}</td>
                       <td>{m.nextServiceDate ? formatDate(m.nextServiceDate) : "—"}</td>
                     </tr>
                   ))}

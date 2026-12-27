@@ -8,9 +8,9 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="animate-rise">
-        <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.03em] text-[var(--ink)]">{title}</h1>
+    <div className="mb-6 flex flex-wrap gap-4 items-center justify-between border-b border-[var(--border)] pb-5">
+      <div className="animate-rise min-w-0">
+        <h1 className="text-[25px] font-bold leading-tight tracking-[-0.03em] text-[var(--ink)]">{title}</h1>
         {description ? <p className="mt-1.5 text-sm text-[var(--muted)]">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}

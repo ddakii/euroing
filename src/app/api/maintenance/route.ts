@@ -1,3 +1,4 @@
+import { pagination } from "@/lib/api";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { handleError, ok } from "@/lib/api";
@@ -14,10 +15,9 @@ export async function GET(request: NextRequest) {
     }
     const { searchParams } = request.nextUrl;
     const vehicleId = searchParams.get("vehicleId") ?? undefined;
-    const from = searchParams.get("from") ?? undefined;
-    const to = searchParams.get("to") ?? undefined;
-    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const take = Math.min(100, Math.max(1, Number(searchParams.get("take") ?? 20)));
+    const from = searchParams.get("from") || undefined;
+    const to = searchParams.get("to") || undefined;
+    const { page, take } = pagination(searchParams);
 
     const where = {
       companyId: user.companyId,

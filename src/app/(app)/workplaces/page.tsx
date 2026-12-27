@@ -26,7 +26,10 @@ export default async function Workplaces() {
   });
   return (
     <>
-      <PageHeader title="Lokacionet e Punës" />
+      <PageHeader
+        title="Lokacionet e punës"
+        description={`${sites.filter((s) => s.active).length} aktive · ${employees.filter((e) => !e.workplaceId).length} punonjës pa lokacion`}
+      />
       <Editor sites={sites} employees={employees} />
     </>
   );

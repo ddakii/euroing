@@ -25,6 +25,8 @@ export async function GET(_request: NextRequest, ctx: Ctx) {
     });
     return ok({ items });
   } catch (error) {
+    if (error instanceof Error && error.message === "RETURN_QUANTITY")
+      return fail("Sasia e kthyer tejkalon sasinë e caktuar.", 422);
     return handleError(error);
   }
 }
@@ -35,6 +37,11 @@ export async function POST(request: NextRequest, ctx: Ctx) {
     requirePermission(user.role, "inventory.manage");
     const { id } = await ctx.params;
     const body = inventoryTxnSchema.parse(await request.json());
+    if (
+      body.employeeId &&
+      !(await db.employee.findFirst({ where: { id: body.employeeId, companyId: user.companyId } }))
+    )
+      throw new Error("FORBIDDEN");
 
     const item = await db.inventoryItem.findFirst({ where: { id, companyId: user.companyId } });
     if (!item) return fail("Nuk u gjet.", 404, "NOT_FOUND");
@@ -66,7 +73,10 @@ export async function POST(request: NextRequest, ctx: Ctx) {
         },
       });
 
-      await tx.inventoryItem.update({ where: { id }, data: { quantity: newQty } });
+      await tx.inventoryItem.update({
+        where: { id, companyId: user.companyId, quantity: item.quantity },
+        data: { quantity: newQty },
+      });
 
       if (body.type === "ASSIGN" && body.employeeId) {
         await tx.equipmentAssignment.create({
@@ -80,16 +90,21 @@ export async function POST(request: NextRequest, ctx: Ctx) {
       }
 
       if (body.type === "RETURN" && body.employeeId) {
-        const open = await tx.equipmentAssignment.findFirst({
+        const open = await tx.equipmentAssignment.findMany({
           where: { itemId: id, employeeId: body.employeeId, returnedAt: null, companyId: user.companyId },
-          orderBy: { assignedAt: "desc" },
+          orderBy: { assignedAt: "asc" },
         });
-        if (open) {
+        let remaining = Math.abs(body.quantity);
+        for (const assignment of open) {
+          if (!remaining) break;
+          const returned = Math.min(remaining, assignment.quantity);
           await tx.equipmentAssignment.update({
-            where: { id: open.id },
-            data: { returnedAt: new Date() },
+            where: { id: assignment.id },
+            data: returned === assignment.quantity ? { returnedAt: new Date() } : { quantity: { decrement: returned } },
           });
+          remaining -= returned;
         }
+        if (remaining) throw new Error("RETURN_QUANTITY");
       }
 
       return txn;
@@ -125,6 +140,8 @@ export async function POST(request: NextRequest, ctx: Ctx) {
 
     return ok({ ...result, quantity: newQty }, 201);
   } catch (error) {
+    if (error instanceof Error && error.message === "RETURN_QUANTITY")
+      return fail("Sasia e kthyer tejkalon sasinë e caktuar.", 422);
     return handleError(error);
   }
 }

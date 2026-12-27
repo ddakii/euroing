@@ -18,7 +18,11 @@ import { formatDate } from "@/lib/timezone";
 import { CalendarDays, Clock, UserMinus, UserCheck } from "lucide-react";
 import { sq } from "@/lib/i18n/sq";
 
+type Day = { date: string; status: string; count: number };
 type Row = {
+  overtime: number;
+  late: number;
+  early: number;
   id: string;
   date: string;
   status: string;
@@ -39,7 +43,24 @@ export default function AttendancePage() {
   const [worker, setWorker] = useState(false);
   const [revision, setRevision] = useState(0);
   const [items, setItems] = useState<Row[]>([]);
-  const [calendarItems, setCalendarItems] = useState<Row[]>([]);
+  const [calendarItems, setCalendarItems] = useState<Day[]>([]);
+  const [monthKey, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [calendarRevision, refreshCalendar] = useState(0);
+  useEffect(() => {
+    if (!monthKey) return;
+    const cancel = new AbortController();
+    const first = new Date(monthKey + "-01");
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+    fetch("/api/attendance?calendar=1&from=" + monthKey + "-01&to=" + last, { signal: cancel.signal })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.ok) setCalendarItems(j.data);
+      })
+      .catch(() => {
+        if (!cancel.signal.aborted) toast.error("Kalendari nuk u ngarkua.");
+      });
+    return () => cancel.abort();
+  }, [monthKey, calendarRevision]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -67,12 +88,8 @@ export default function AttendancePage() {
       setItems(json.data.items);
       setTotal(json.data.total);
     }
-    const calParams = new URLSearchParams({ take: "100" });
-    if (from) calParams.set("from", from);
-    if (to) calParams.set("to", to);
-    const cal = await fetch(`/api/attendance?${calParams}`);
-    const calJson = await cal.json();
-    if (calJson.ok) setCalendarItems(calJson.data.items);
+    refreshCalendar((v) => v + 1);
+    if (!json.ok) toast.error(json.error.message);
     setLoading(false);
   }
 
@@ -127,17 +144,39 @@ export default function AttendancePage() {
 
   return (
     <div>
-      <PageHeader title={sq.attendance.title} description={`${total} ${sq.nav.attendance.toLowerCase()}`} />
+      <PageHeader
+        actions={
+          <a href="/attendance/corrections" className="ek-link">
+            Korrigjime →
+          </a>
+        }
+        title={sq.attendance.title}
+        description={`${total} ${sq.nav.attendance.toLowerCase()}`}
+      />
       {worker && <AttendanceClock refresh={() => void load(page)} />}
       {admin && <Monitor revision={revision} />}
 
+      <div className="ek-row mb-4">
+        <h2 className="text-lg font-bold">Prezenca mujore</h2>
+        <input
+          aria-label="Muaji"
+          type="month"
+          className="rounded-xl border border-[var(--border)] bg-white p-2"
+          value={monthKey}
+          onChange={(e) => {
+            if (e.target.value) setMonth(e.target.value);
+          }}
+        />
+      </div>
       {(() => {
-        const present = calendarItems.filter((a) => a.status === "PRESENT").length;
-        const absent = calendarItems.filter((a) => a.status === "ABSENT").length;
-        const late = calendarItems.filter((a) => a.status === "LATE").length;
-        const leave = calendarItems.filter((a) => a.status === "VACATION" || a.status === "SICK").length;
+        const present = calendarItems.filter((a) => a.status === "PRESENT").reduce((s, a) => s + a.count, 0);
+        const absent = calendarItems.filter((a) => a.status === "ABSENT").reduce((s, a) => s + a.count, 0);
+        const late = calendarItems.filter((a) => a.status === "LATE").reduce((s, a) => s + a.count, 0);
+        const leave = calendarItems
+          .filter((a) => a.status === "VACATION" || a.status === "SICK")
+          .reduce((s, a) => s + a.count, 0);
         return (
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="ek-metrics">
             <KpiCard icon={UserCheck} label={sq.attendance.present} value={present} tone="success" />
             <KpiCard
               icon={UserMinus}
@@ -151,7 +190,7 @@ export default function AttendancePage() {
         );
       })()}
 
-      <AttendanceCalendar items={calendarItems} />
+      <AttendanceCalendar items={calendarItems} monthKey={monthKey} />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row">
         <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -254,6 +293,8 @@ export default function AttendancePage() {
                   <th>{sq.common.date}</th>
                   <th>{sq.common.status}</th>
                   <th>{sq.attendance.totalHours}</th>
+                  <th>Vonesë / Dalje herët</th>
+                  <th>Jashtë orarit</th>
                 </tr>
               </thead>
               <tbody>
@@ -267,6 +308,10 @@ export default function AttendancePage() {
                       <StatusBadge status={a.status} />
                     </td>
                     <td>{a.totalMinutes != null ? (a.totalMinutes / 60).toFixed(1) : "—"}</td>
+                    <td>
+                      {a.late} / {a.early} min
+                    </td>
+                    <td>{a.overtime} min</td>
                   </tr>
                 ))}
               </tbody>
@@ -304,18 +349,18 @@ export default function AttendancePage() {
   );
 }
 
-function AttendanceCalendar({ items }: { items: Row[] }) {
-  const now = new Date();
+function AttendanceCalendar({ items, monthKey }: { items: Day[]; monthKey: string }) {
+  const now = new Date(monthKey + "-01T12:00:00");
   const year = now.getFullYear();
   const month = now.getMonth();
   const first = new Date(year, month, 1).getDay();
   const days = new Date(year, month + 1, 0).getDate();
   const startPad = first === 0 ? 6 : first - 1;
   const cells = [...Array(startPad).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
-  const byDay = new Map<number, string>();
+  const byDay = new Map<number, Day[]>();
   for (const row of items) {
     const d = new Date(row.date);
-    if (d.getMonth() === month && d.getFullYear() === year) byDay.set(d.getDate(), row.status);
+    if (d.getUTCMonth() === month) byDay.set(d.getUTCDate(), [...(byDay.get(d.getUTCDate()) ?? []), row]);
   }
   const tone: Record<string, string> = {
     PRESENT: "bg-[#eef6f1] text-[#1f7a4d]",
@@ -336,13 +381,25 @@ function AttendanceCalendar({ items }: { items: Row[] }) {
             </div>
           ))}
           {cells.map((day, i) => {
-            const status = day ? byDay.get(day) : undefined;
+            const entries: Day[] = byDay.get(day) ?? [];
+            const status = entries.length === 1 ? entries[0].status : undefined;
             return (
               <div
                 key={i}
                 className={`min-h-9 rounded-lg px-1 py-1.5 text-[12px] ${day ? (status ? (tone[status] ?? "bg-[var(--hover)]") : "bg-[var(--soft)] text-[var(--ink)]") : ""}`}
               >
                 {day ?? ""}
+                <div className="flex flex-wrap justify-center gap-1">
+                  {entries.map((a) => (
+                    <span
+                      title={a.status}
+                      key={a.status}
+                      className={"rounded px-1 text-[10px] " + (tone[a.status] ?? "")}
+                    >
+                      {a.count} {(sq.status[a.status as keyof typeof sq.status] ?? a.status).slice(0, 3)}
+                    </span>
+                  ))}
+                </div>
               </div>
             );
           })}

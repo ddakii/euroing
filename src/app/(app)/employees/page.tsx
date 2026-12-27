@@ -1,7 +1,9 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -15,6 +17,8 @@ import { formatDate } from "@/lib/timezone";
 import { sq } from "@/lib/i18n/sq";
 
 type EmployeeRow = {
+  editable: boolean;
+  self: boolean;
   id: string;
   employeeNumber: string;
   firstName: string;
@@ -25,7 +29,7 @@ type EmployeeRow = {
   hireDate: string;
   department: { id?: string; name: string } | null;
   manager: { firstName: string; lastName: string } | null;
-  user: { email: string };
+  user: { email: string; isActive: boolean };
 };
 
 type Dept = { id: string; name: string };
@@ -41,13 +45,32 @@ export default function EmployeesPage() {
   const [loading, setLoading] = useState(true);
   const [canManage, setCanManage] = useState(false);
 
+  const [selected, select] = useState<string[]>([]);
+  async function save(e: React.FormEvent<HTMLFormElement>, bulk: boolean) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = Object.fromEntries([...new FormData(form)].filter(([, v]) => v !== ""));
+    const res = await workspaceFetch(bulk ? "/api/employees" : "/api/departments", {
+      method: bulk ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...data, ids: selected }),
+    });
+    const j = await res.json();
+    if (!j.ok) return toast.error(j.error.message);
+
+    form.reset();
+    const list = await (await workspaceFetch("/api/departments")).json();
+    if (list.ok) setDepartments(list.data);
+    void load();
+  }
   async function load(nextPage = page) {
     setLoading(true);
+    select([]);
     const params = new URLSearchParams({ page: String(nextPage) });
     if (q) params.set("q", q);
     if (status) params.set("status", status);
     if (departmentId) params.set("departmentId", departmentId);
-    const res = await fetch(`/api/employees?${params}`);
+    const res = await workspaceFetch(`/api/employees?${params}`);
     const json = await res.json();
     if (json.ok) {
       setItems(json.data.items);
@@ -57,10 +80,10 @@ export default function EmployeesPage() {
   }
 
   useEffect(() => {
-    fetch("/api/me")
+    workspaceFetch("/api/me")
       .then((r) => r.json())
       .then((j) => setCanManage(j.ok && ["SUPER_ADMIN", "ADMIN"].includes(j.data.role)));
-    fetch("/api/departments")
+    workspaceFetch("/api/departments")
       .then((r) => r.json())
       .then((j) => {
         if (j.ok) setDepartments(j.data);
@@ -68,8 +91,11 @@ export default function EmployeesPage() {
   }, []);
 
   useEffect(() => {
-    void load(1);
-    setPage(1);
+    const timer = setTimeout(() => {
+      void load(1);
+      setPage(1);
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, departmentId]);
 
@@ -109,9 +135,54 @@ export default function EmployeesPage() {
           <option value="">{sq.common.status}</option>
           <option value="ACTIVE">{sq.status.ACTIVE}</option>
           <option value="ON_LEAVE">{sq.status.ON_LEAVE}</option>
+          <option value="TERMINATED">Të larguar</option>
           <option value="INACTIVE">{sq.status.INACTIVE}</option>
         </select>
       </div>
+      {canManage && (
+        <details className="ek-panel mb-5" open={selected.length > 0 || undefined}>
+          <summary>Departamentet dhe pozicionet · {selected.length} të zgjedhur</summary>
+          {selected.length ? (
+            <form className="ek-form sm:grid-cols-3" onSubmit={(e) => save(e, true)}>
+              <label>
+                Departamenti
+                <select name="departmentId">
+                  <option value="">Pa ndryshim</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Pozicioni i ri
+                <input name="position" maxLength={120} />
+              </label>
+              <button className="ek-button">Përditëso {selected.length} punonjës</button>
+            </form>
+          ) : (
+            <form className="ek-form sm:grid-cols-3" onSubmit={(e) => save(e, false)}>
+              <label>
+                Departamenti
+                <select name="id">
+                  <option value="">Krijo departament</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Emri
+                <input name="name" maxLength={90} required />
+              </label>
+              <button className="ek-button">Ruaj</button>
+            </form>
+          )}
+        </details>
+      )}
       {loading ? (
         <TableSkeleton />
       ) : items.length === 0 ? (
@@ -136,6 +207,16 @@ export default function EmployeesPage() {
                   <tr key={e.id}>
                     <td>
                       <div className="flex items-center gap-3">
+                        {e.editable && (
+                          <input
+                            type="checkbox"
+                            aria-label={"Zgjidh " + e.firstName + " " + e.lastName}
+                            checked={selected.includes(e.id)}
+                            onChange={(event) =>
+                              select(event.target.checked ? [...selected, e.id] : selected.filter((id) => id !== e.id))
+                            }
+                          />
+                        )}
                         <Avatar firstName={e.firstName} lastName={e.lastName} size="sm" />
                         <div>
                           <Link href={`/employees/${e.id}`} className="font-medium text-[var(--ink)] hover:underline">
@@ -159,13 +240,13 @@ export default function EmployeesPage() {
                         <Link href={`/employees/${e.id}`} className="text-sm font-medium text-[var(--primary)]">
                           {sq.common.view}
                         </Link>
-                        {canManage ? (
+                        {e.editable && !e.self && e.user.isActive ? (
                           <ConfirmDialog
                             title={sq.employees.deactivate}
                             description={sq.employees.deactivateConfirm}
                             danger
                             onConfirm={async () => {
-                              await fetch(`/api/employees/${e.id}`, {
+                              await workspaceFetch(`/api/employees/${e.id}`, {
                                 method: "PATCH",
                                 headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({ isActive: false, status: "INACTIVE" }),

@@ -13,9 +13,17 @@ export async function notify(input: {
   dedupeKey?: string;
   email?: { to: string; subject: string; html: string };
 }) {
+  const recipient = await db.user.findFirst({
+    where: { id: input.userId, companyId: input.companyId, isActive: true },
+    select: { mutedNotifications: true },
+  });
+  if (!recipient || recipient.mutedNotifications.includes(input.type)) return null;
   if (input.dedupeKey) {
+    const dedupeKey = input.userId + ":" + input.dedupeKey;
+    input = { ...input, dedupeKey };
+
     const existing = await db.notification.findUnique({
-      where: { companyId_dedupeKey: { companyId: input.companyId, dedupeKey: input.dedupeKey } },
+      where: { companyId_dedupeKey: { companyId: input.companyId, dedupeKey } },
     });
     if (existing) return existing;
   }
@@ -42,9 +50,6 @@ export async function notify(input: {
   return notification;
 }
 
-export async function notifyMany(
-  userIds: string[],
-  payload: Omit<Parameters<typeof notify>[0], "userId">,
-) {
+export async function notifyMany(userIds: string[], payload: Omit<Parameters<typeof notify>[0], "userId">) {
   await Promise.all(userIds.map((userId) => notify({ ...payload, userId })));
 }

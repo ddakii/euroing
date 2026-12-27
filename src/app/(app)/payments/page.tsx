@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { payroll } from "@/lib/work";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -31,12 +33,16 @@ type Payment = {
 
 type Emp = { id: string; firstName: string; lastName: string };
 
-const selectClass = "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
+const selectClass =
+  "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-sm";
 
 export default function PaymentsPage() {
   const [items, setItems] = useState<Payment[]>([]);
-  const [statsItems, setStatsItems] = useState<Payment[]>([]);
+  const [summary, setSummary] = useState({ paid: 0, current: 0, pending: 0, last: 0 });
+  const [currency, setCurrency] = useState("EUR");
+  const money = (c: number) => formatMoney(c, currency);
   const [total, setTotal] = useState(0);
+  const [month, setMonth] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [canManage, setCanManage] = useState(false);
@@ -48,6 +54,9 @@ export default function PaymentsPage() {
     payPeriod: "",
     paymentDate: "",
     gross: "",
+    bonus: "0",
+    minutes: "0",
+    rate: "0",
     deduction: "0",
     reference: "",
     notes: "",
@@ -55,15 +64,13 @@ export default function PaymentsPage() {
 
   async function load(next = page) {
     setLoading(true);
-    const res = await fetch(`/api/payments?page=${next}`);
+    const res = await fetch(`/api/payments?page=${next}&summary=1`);
     const json = await res.json();
     if (json.ok) {
       setItems(json.data.items);
       setTotal(json.data.total);
+      setSummary(json.data.summary);
     }
-    const statsRes = await fetch("/api/payments?take=100");
-    const statsJson = await statsRes.json();
-    if (statsJson.ok) setStatsItems(statsJson.data.items);
     setLoading(false);
   }
 
@@ -72,20 +79,39 @@ export default function PaymentsPage() {
       .then((r) => r.json())
       .then((j) => {
         const manage = j.ok && ["SUPER_ADMIN", "ADMIN"].includes(j.data.role);
+        if (j.ok) setCurrency(j.data.currency);
         setCanManage(manage);
         setIsEmployee(j.ok && j.data.role === "EMPLOYEE");
         if (manage) {
-          fetch("/api/employees?take=100")
+          fetch("/api/settings")
+            .then((r) => r.json())
+            .then((j) => {
+              if (j.ok) setForm((f) => ({ ...f, rate: String(j.data.overtimeRateCents / 100) }));
+            });
+          fetch("/api/directory")
             .then((r) => r.json())
             .then((e) => {
-              if (e.ok) setEmployees(e.data.items);
+              if (e.ok) setEmployees(e.data);
             });
         }
       });
-    void load(1);
+    const timer = setTimeout(() => {
+      void load(1);
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  async function importOvertime() {
+    const [year, m] = month.split("-").map(Number);
+    if (!year || !m || !form.employeeId) return;
+    const to = new Date(Date.UTC(year, m, 0)).toISOString().slice(0, 10);
+    const params = new URLSearchParams({ employeeId: form.employeeId, from: month + "-01", to, overtime: "1" });
+    const json = await (await fetch("/api/attendance?" + params)).json();
+    if (!json.ok) return toast.error(json.error.message);
+    setForm((f) => (f.employeeId === form.employeeId ? { ...f, minutes: String(json.data), payPeriod: month } : f));
+    toast.success(json.data + " minuta shtesë");
+  }
   async function create(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch("/api/payments", {
@@ -95,6 +121,9 @@ export default function PaymentsPage() {
         employeeId: form.employeeId,
         payPeriod: form.payPeriod,
         paymentDate: form.paymentDate,
+        bonusCents: parseMoneyToCents(form.bonus),
+        overtimeMinutes: Number(form.minutes),
+        overtimeRateCents: parseMoneyToCents(form.rate),
         grossCents: parseMoneyToCents(form.gross),
         deductionCents: parseMoneyToCents(form.deduction),
         reference: form.reference,
@@ -103,10 +132,11 @@ export default function PaymentsPage() {
     });
     const json = await res.json();
     if (json.ok) {
+      toast.success("Pagesa u ruajt.");
       setShowForm(false);
       void load(1);
       setPage(1);
-    }
+    } else toast.error(json.error.message);
   }
 
   return (
@@ -114,38 +144,20 @@ export default function PaymentsPage() {
       <PageHeader
         title={sq.payments.title}
         description={`${total} ${sq.nav.payments.toLowerCase()}`}
-        actions={
-          canManage ? (
-            <Button onClick={() => setShowForm((v) => !v)}>{sq.payments.add}</Button>
-          ) : null
-        }
+        actions={canManage ? <Button onClick={() => setShowForm((v) => !v)}>{sq.payments.add}</Button> : null}
       />
 
-      {(() => {
-        const now = new Date();
-        const month = now.getMonth();
-        const year = now.getFullYear();
-        const prev = new Date(year, month - 1, 1);
-        const paid = statsItems.filter((p) => p.status === "PAID");
-        const pending = statsItems.filter((p) => p.status !== "PAID");
-        const thisMonth = paid.filter((p) => {
-          const d = new Date(p.paymentDate);
-          return d.getMonth() === month && d.getFullYear() === year;
-        });
-        const lastMonth = paid.filter((p) => {
-          const d = new Date(p.paymentDate);
-          return d.getMonth() === prev.getMonth() && d.getFullYear() === prev.getFullYear();
-        });
-        const sum = (rows: Payment[]) => rows.reduce((s, p) => s + p.netCents, 0);
-        return (
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard icon={Wallet} label={sq.payments.totalPaid} value={formatMoney(sum(paid))} />
-            <KpiCard icon={CircleDollarSign} label={sq.payments.currentMonth} value={formatMoney(sum(thisMonth))} />
-            <KpiCard icon={Clock3} label={sq.payments.pendingAmount} value={formatMoney(sum(pending))} tone={pending.length ? "warning" : "default"} />
-            <KpiCard icon={Wallet} label={sq.common.lastMonth} value={formatMoney(sum(lastMonth))} />
-          </div>
-        );
-      })()}
+      <div className="ek-metrics ek-costs">
+        <KpiCard icon={Wallet} label={sq.payments.totalPaid} value={money(summary.paid)} />
+        <KpiCard icon={CircleDollarSign} label={sq.payments.currentMonth} value={money(summary.current)} />
+        <KpiCard
+          icon={Clock3}
+          label={sq.payments.pendingAmount}
+          value={money(summary.pending)}
+          tone={summary.pending ? "warning" : "default"}
+        />
+        <KpiCard icon={Wallet} label={sq.common.lastMonth} value={money(summary.last)} />
+      </div>
 
       {showForm ? (
         <Card className="mb-6">
@@ -157,7 +169,7 @@ export default function PaymentsPage() {
                   required
                   className={`${selectClass} w-full`}
                   value={form.employeeId}
-                  onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
+                  onChange={(e) => setForm({ ...form, employeeId: e.target.value, minutes: "0" })}
                 >
                   <option value="">{sq.common.search}</option>
                   {employees.map((e) => (
@@ -169,25 +181,107 @@ export default function PaymentsPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.payments.period}</Label>
-                <Input required value={form.payPeriod} onChange={(e) => setForm({ ...form, payPeriod: e.target.value })} />
+                <Input
+                  required
+                  value={form.payPeriod}
+                  onChange={(e) => setForm({ ...form, payPeriod: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.common.date}</Label>
-                <Input type="date" required value={form.paymentDate} onChange={(e) => setForm({ ...form, paymentDate: e.target.value })} />
+                <Input
+                  type="date"
+                  required
+                  value={form.paymentDate}
+                  onChange={(e) => setForm({ ...form, paymentDate: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
-                <Label>{sq.payments.gross}</Label>
-                <Input required value={form.gross} onChange={(e) => setForm({ ...form, gross: e.target.value })} />
+                <Label>Paga bazë · {currency}</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={form.gross}
+                  onChange={(e) => setForm({ ...form, gross: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
+                <Label>Bonus</Label>
+                <Input
+                  type="number"
+                  required
+                  min="0"
+                  step="0.01"
+                  value={form.bonus}
+                  onChange={(e) => setForm({ ...form, bonus: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Minuta shtesë</Label>
+                <Input
+                  type="number"
+                  required
+                  min="0"
+                  max="44640"
+                  value={form.minutes}
+                  onChange={(e) => setForm({ ...form, minutes: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Tarifa për orë shtesë</Label>
+                <Input
+                  type="number"
+                  required
+                  min="0"
+                  step="0.01"
+                  value={form.rate}
+                  onChange={(e) => setForm({ ...form, rate: e.target.value })}
+                />
+              </div>
+              <div>
                 <Label>{sq.payments.deductions}</Label>
-                <Input value={form.deduction} onChange={(e) => setForm({ ...form, deduction: e.target.value })} />
+                <Input
+                  required
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.deduction}
+                  onChange={(e) => setForm({ ...form, deduction: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>{sq.payments.reference}</Label>
                 <Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
               </div>
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-3 flex flex-wrap gap-3 items-center">
+                <label>
+                  Muaji i prezencës
+                  <input
+                    className="ml-3 rounded-lg border border-[var(--border)] p-2"
+                    type="month"
+                    value={month}
+                    onChange={(e) => setMonth(e.target.value)}
+                  />
+                </label>
+                <Button type="button" variant="outline" disabled={!form.employeeId || !month} onClick={importOvertime}>
+                  Merr minutat shtesë dhe periudhën
+                </Button>
+              </div>
+              <div className="sm:col-span-3 ek-row">
+                <p className="col-span-full text-sm font-semibold">
+                  Bazë + bonus + orë shtesë − zbritje ={" "}
+                  {money(
+                    payroll(
+                      parseMoneyToCents(form.gross),
+                      parseMoneyToCents(form.bonus),
+                      Number(form.minutes),
+                      parseMoneyToCents(form.rate),
+                      parseMoneyToCents(form.deduction),
+                    ).net,
+                  )}
+                </p>
                 <Button type="submit">{sq.common.save}</Button>
               </div>
             </form>
@@ -223,11 +317,16 @@ export default function PaymentsPage() {
                         {p.employee.firstName} {p.employee.lastName}
                       </td>
                     )}
-                    <td>{p.payPeriod}</td>
+                    <td>
+                      {p.payPeriod}
+                      <a className="ek-link block" href={"/payments/" + p.id}>
+                        Fletëpagesa ↗
+                      </a>
+                    </td>
                     <td>{formatDate(p.paymentDate)}</td>
-                    <td>{formatMoney(p.grossCents)}</td>
-                    <td>{formatMoney(p.deductionCents)}</td>
-                    <td className="font-semibold">{formatMoney(p.netCents)}</td>
+                    <td>{money(p.grossCents)}</td>
+                    <td>{money(p.deductionCents)}</td>
+                    <td className="font-semibold">{money(p.netCents)}</td>
                     <td>
                       <StatusBadge status={p.status} />
                     </td>
@@ -260,7 +359,14 @@ export default function PaymentsPage() {
               </tbody>
             </table>
           </TableShell>
-          <Pager page={page} total={total} onPage={(n) => { setPage(n); void load(n); }} />
+          <Pager
+            page={page}
+            total={total}
+            onPage={(n) => {
+              setPage(n);
+              void load(n);
+            }}
+          />
         </>
       )}
     </div>

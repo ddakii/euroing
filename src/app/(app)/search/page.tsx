@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
@@ -33,18 +34,21 @@ function SearchResults() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (q.length < 2) {
-      setData({ employees: [], vehicles: [], inventory: [], requests: [], messages: [] });
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    fetch(`/api/search?q=${encodeURIComponent(q)}`)
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.ok) setData(j.data);
-      })
-      .finally(() => setLoading(false));
+    const timer = setTimeout(() => {
+      if (q.length < 2) {
+        setData({ employees: [], vehicles: [], inventory: [], requests: [], messages: [] });
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      workspaceFetch(`/api/search?q=${encodeURIComponent(q)}`)
+        .then((r) => r.json())
+        .then((j) => {
+          if (j.ok) setData(j.data);
+        })
+        .finally(() => setLoading(false));
+    }, 120);
+    return () => clearTimeout(timer);
   }, [q]);
 
   const empty =
@@ -71,7 +75,11 @@ function SearchResults() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {data.employees.map((e) => (
-                  <Link key={e.id} href={`/employees/${e.id}`} className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]">
+                  <Link
+                    key={e.id}
+                    href={`/employees/${e.id}`}
+                    className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]"
+                  >
                     <p className="font-medium text-[var(--ink)]">
                       {e.firstName} {e.lastName}
                     </p>
@@ -90,7 +98,11 @@ function SearchResults() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {data.vehicles.map((v) => (
-                  <Link key={v.id} href={`/vehicles/${v.id}`} className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]">
+                  <Link
+                    key={v.id}
+                    href={`/vehicles/${v.id}`}
+                    className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]"
+                  >
                     <p className="font-medium text-[var(--ink)]">
                       {v.vehicleNumber} · {v.make} {v.model}
                     </p>
@@ -107,7 +119,11 @@ function SearchResults() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {data.inventory.map((i) => (
-                  <Link key={i.id} href="/inventory" className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]">
+                  <Link
+                    key={i.id}
+                    href="/inventory"
+                    className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]"
+                  >
                     <p className="font-medium text-[var(--ink)]">{i.name}</p>
                     <p className="text-xs text-slate-500">
                       {i.itemNumber} · {i.quantity}
@@ -124,7 +140,11 @@ function SearchResults() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {data.requests.map((r) => (
-                  <Link key={r.id} href={`/requests/${r.id}`} className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]">
+                  <Link
+                    key={r.id}
+                    href={`/requests/${r.id}`}
+                    className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]"
+                  >
                     <div className="flex items-center justify-between">
                       <p className="font-medium text-[var(--ink)]">{r.title}</p>
                       <StatusBadge status={r.status} />
@@ -141,7 +161,11 @@ function SearchResults() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {data.messages.map((m) => (
-                  <Link key={m.id} href="/messages" className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]">
+                  <Link
+                    key={m.id}
+                    href="/messages"
+                    className="block rounded-[12px] border border-[var(--border)] p-3 hover:bg-[var(--hover)]"
+                  >
                     <p className="font-medium text-[var(--ink)]">{m.subject || sq.messages.conversations}</p>
                   </Link>
                 ))}

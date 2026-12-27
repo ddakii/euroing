@@ -17,9 +17,14 @@ export async function POST(request: NextRequest) {
       return fail("Shumë tentativa. Provoni përsëri pas disa minutash.", 429, "RATE_LIMITED");
     }
 
-    const user = await db.user.findFirst({
-      where: { email: { equals: body.email, mode: "insensitive" } },
+    const matches = await db.user.findMany({
+      take: 2,
+      where: {
+        ...(body.company ? { company: { slug: body.company } } : {}),
+        email: { equals: body.email, mode: "insensitive" },
+      },
     });
+    const user = matches.length === 1 ? matches[0] : null;
 
     if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
       return fail(sq.auth.invalid, 401, "INVALID_CREDENTIALS");

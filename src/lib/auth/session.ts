@@ -90,6 +90,7 @@ export async function getSessionUser(): Promise<AuthUser | null> {
   if (!session.user.isActive) return null;
 
   const employee = session.user.employee;
+  if (employee && employee.companyId !== session.user.companyId) return null;
   return {
     id: session.user.id,
     companyId: session.user.companyId,

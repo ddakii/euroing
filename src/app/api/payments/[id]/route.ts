@@ -25,7 +25,17 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
 
     const grossCents = body.grossCents ?? existing.grossCents;
     const deductionCents = body.deductionCents ?? existing.deductionCents;
-    const netCents = body.netCents ?? grossCents - deductionCents;
+    const changed = body.grossCents !== undefined || body.deductionCents !== undefined;
+    const netCents = changed ? grossCents - deductionCents : existing.netCents;
+    const baseCents = existing.baseCents === null ? null : existing.baseCents + grossCents - existing.grossCents;
+    if (
+      grossCents < 0 ||
+      deductionCents < 0 ||
+      netCents < 0 ||
+      (baseCents ?? 0) < 0 ||
+      (body.netCents !== undefined && body.netCents !== netCents)
+    )
+      return fail("Kontrolloni shumat.", 422);
 
     const updated = await db.payment.update({
       where: { id },
@@ -35,6 +45,7 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
         grossCents,
         deductionCents,
         netCents,
+        baseCents,
         status: body.status,
         reference: body.reference,
         notes: body.notes,

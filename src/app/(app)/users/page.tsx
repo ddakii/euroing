@@ -1,6 +1,8 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace-fetch";
 
 import { useEffect, useState } from "react";
+import { Pagination } from "@/components/work/pagination";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -11,6 +13,7 @@ import { formatDateTime } from "@/lib/timezone";
 import { sq } from "@/lib/i18n/sq";
 
 type UserRow = {
+  editable: boolean;
   id: string;
   email: string;
   role: "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "EMPLOYEE";
@@ -24,25 +27,34 @@ const selectClass = "h-9 rounded-[10px] border border-[var(--border)] bg-[var(--
 export default function UsersPage() {
   const [items, setItems] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [superAdmin, setSuperAdmin] = useState(false);
   const [q, setQ] = useState("");
 
-  async function load() {
+  const [paging, setPaging] = useState({ total: 0, page: 1, take: 100 });
+  async function load(next = 1) {
     setLoading(true);
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ page: String(next), take: "100" });
     if (q) params.set("q", q);
-    const res = await fetch(`/api/users?${params}`);
+    const res = await workspaceFetch(`/api/users?${params}`);
     const json = await res.json();
-    if (json.ok) setItems(json.data.items);
+    if (json.ok) setPaging({ total: json.data.total, page: json.data.page, take: json.data.take });
+    if (json.ok) {
+      setItems(json.data.items);
+      setSuperAdmin(json.data.superAdmin);
+    }
     setLoading(false);
   }
 
   useEffect(() => {
-    void load();
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function patch(id: string, data: { role?: UserRow["role"]; isActive?: boolean }) {
-    await fetch("/api/users", {
+    await workspaceFetch("/api/users", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, ...data }),
@@ -62,6 +74,7 @@ export default function UsersPage() {
       >
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={sq.common.search} />
       </form>
+      <Pagination {...paging} onChange={load} />
       {loading ? (
         <TableSkeleton />
       ) : items.length === 0 ? (
@@ -89,13 +102,17 @@ export default function UsersPage() {
                   <td>
                     <select
                       className={selectClass}
+                      aria-label={"Roli · " + u.email}
+                      disabled={!u.editable}
                       value={u.role}
                       onChange={(e) => patch(u.id, { role: e.target.value as UserRow["role"] })}
                     >
                       <option value="EMPLOYEE">{sq.roles.EMPLOYEE}</option>
                       <option value="MANAGER">{sq.roles.MANAGER}</option>
                       <option value="ADMIN">{sq.roles.ADMIN}</option>
-                      <option value="SUPER_ADMIN">{sq.roles.SUPER_ADMIN}</option>
+                      {(superAdmin || u.role === "SUPER_ADMIN") && (
+                        <option value="SUPER_ADMIN">{sq.roles.SUPER_ADMIN}</option>
+                      )}
                     </select>
                   </td>
                   <td>
@@ -103,6 +120,8 @@ export default function UsersPage() {
                       <StatusBadge status={u.isActive ? "ACTIVE" : "INACTIVE"} />
                       <button
                         className="text-xs text-[var(--primary)] hover:underline"
+                        disabled={!u.editable}
+                        hidden={!u.editable}
                         onClick={() => patch(u.id, { isActive: !u.isActive })}
                       >
                         {u.isActive ? sq.employees.deactivate : sq.common.active}
